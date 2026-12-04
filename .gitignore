@@ -1,0 +1,10 @@
+# Delphi build files
+*.dcu
+*.exe
+*.local
+*.identcache
+
+# Generated folders
+Win32/
+Win64/
+__history/
