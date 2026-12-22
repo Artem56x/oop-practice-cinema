@@ -1,0 +1,37 @@
+# Папки сборки
+Win32/
+Win64/
+Build/
+
+# История Delphi
+__history/
+__recovery/
+
+# Скомпилированные файлы
+*.exe
+*.dcu
+*.map
+*.rsm
+*.tds
+
+# Локальные настройки Delphi
+*.local
+*.identcache
+*.dsk
+*.stat
+*.dproj.local
+
+# Временные файлы
+*.tmp
+*.bak
+*.~*
+
+# Файлы блокировки MS Access
+*.laccdb
+*.ldb
+
+# Резервные копии
+Backups/
+
+# Пользовательские настройки
+Config/settings.ini
