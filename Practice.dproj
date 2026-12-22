@@ -128,6 +128,11 @@
             <FormType>dfm</FormType>
             <DesignClass>TDataModule</DesignClass>
         </DCCReference>
+        <DCCReference Include="Source\Frames\uCatalogFrame.pas">
+            <Form>CatalogFrame</Form>
+            <FormType>dfm</FormType>
+            <DesignClass>TFrame</DesignClass>
+        </DCCReference>
         <DCCReference Include="Source\Forms\uMain.pas">
             <Form>frmMain</Form>
             <FormType>dfm</FormType>

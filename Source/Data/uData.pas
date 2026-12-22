@@ -8,10 +8,20 @@ uses
 type
   TdmCinema = class(TDataModule)
     conCinema: TADOConnection;
+    tblFilms: TADOTable;
+    tblGenres: TADOTable;
+    dsFilms: TDataSource;
+    dsGenres: TDataSource;
   private
+    FNames: array of record
+      ID: Integer;
+      Genre: string;
+    end;
+    procedure GenreText(Sender: TField; var Text: string; DisplayText: Boolean);
     function DatabasePath: string;
   public
     function Connect: string;
+    procedure OpenCatalog;
   end;
 
 var
@@ -64,6 +74,53 @@ begin
   end;
   raise Exception.CreateFmt('Не удалось открыть базу данных (Win%d).%s%s%s',
     [SizeOf(Pointer) * 8, sLineBreak, Result, Errors]);
+end;
+
+// Выводим название жанра, не сдвигая текущую запись справочника.
+procedure TdmCinema.GenreText(Sender: TField; var Text: string; DisplayText: Boolean);
+var
+  I: Integer;
+begin
+  Text := '';
+  if Sender.IsNull then Exit;
+  Text := IntToStr(Sender.AsInteger);
+  if not DisplayText then Exit;
+  for I := 0 to High(FNames) do
+    if FNames[I].ID = Sender.AsInteger then
+    begin
+      Text := FNames[I].Genre;
+      Exit;
+    end;
+end;
+
+// Сначала читаем справочник, затем открываем каталог для просмотра.
+procedure TdmCinema.OpenCatalog;
+var
+  N: Integer;
+begin
+  tblFilms.Close;
+  tblGenres.Close;
+  SetLength(FNames, 0);
+  try
+    tblGenres.Open;
+    tblGenres.First;
+    while not tblGenres.Eof do
+    begin
+      N := Length(FNames);
+      SetLength(FNames, N + 1);
+      FNames[N].ID := tblGenres.FieldByName('id').AsInteger;
+      FNames[N].Genre := tblGenres.FieldByName('genre_name').AsString;
+      tblGenres.Next;
+    end;
+    tblGenres.First;
+    tblFilms.Open;
+    tblFilms.FieldByName('genre_id').OnGetText := GenreText;
+    (tblFilms.FieldByName('rating') as TNumericField).DisplayFormat := '0.0';
+  except
+    tblFilms.Close;
+    tblGenres.Close;
+    raise;
+  end;
 end;
 
 end.

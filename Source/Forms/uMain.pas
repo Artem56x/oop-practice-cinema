@@ -8,6 +8,10 @@ uses
 
 type
   TfrmMain = class(TForm)
+    pages: TPageControl;
+    tabFilms: TTabSheet;
+    tabGenres: TTabSheet;
+    tabPractice: TTabSheet;
     lblTitle: TLabel;
     lblDirector: TLabel;
     lblReleaseYear: TLabel;
@@ -42,7 +46,7 @@ var
 implementation
 
 uses
-  uData;
+  uData, uCatalogFrame;
 
 {$R *.dfm}
 
@@ -53,11 +57,19 @@ var
 begin
   try
     Path := dmCinema.Connect;
-    sbDatabase.SimpleText := 'База данных подключена — ' + Path;
+    dmCinema.OpenCatalog;
+    TCatalogFrame.Create(tabFilms).ShowFilms(tabFilms, dmCinema.dsFilms);
+    TCatalogFrame.Create(tabGenres).ShowGenres(tabGenres, dmCinema.dsGenres);
+    sbDatabase.SimpleText := Format(
+      'База данных подключена — %s    |    Фильмов: %d    |    Жанров: %d',
+      [Path, dmCinema.tblFilms.RecordCount, dmCinema.tblGenres.RecordCount]);
   except
     on E: Exception do
     begin
-      sbDatabase.SimpleText := 'Нет подключения к базе. Работа в памяти.';
+      pages.ActivePage := tabPractice;
+      tabFilms.TabVisible := False;
+      tabGenres.TabVisible := False;
+      sbDatabase.SimpleText := 'Каталог недоступен. Работа в памяти.';
       MessageDlg(E.Message, mtError, [mbOK], 0);
     end;
   end;
