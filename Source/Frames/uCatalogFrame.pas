@@ -13,9 +13,12 @@ type
     lblMode: TLabel;
     gridRows: TDBGrid;
   private
+    FOpenCard: TNotifyEvent;
+    procedure CardClick(Sender: TObject);
     procedure Bind(AHost: TWinControl; ASource: TDataSource);
     procedure AddColumn(const AField, ATitle: string; AWidth: Integer);
   public
+    property OnOpenCard: TNotifyEvent read FOpenCard write FOpenCard;
     procedure ShowFilms(AHost: TWinControl; ASource: TDataSource);
     procedure ShowGenres(AHost: TWinControl; ASource: TDataSource);
   end;
@@ -44,9 +47,25 @@ begin
   Col.Width := MulDiv(AWidth, CurrentPPI, 96);
 end;
 
+// Одинаковая команда для кнопки и двойного щелчка по фильму.
+procedure TCatalogFrame.CardClick(Sender: TObject);
+begin
+  if Assigned(FOpenCard) then FOpenCard(Self);
+end;
+
 // Каталог без технического ключа и имени файла постера.
 procedure TCatalogFrame.ShowFilms(AHost: TWinControl; ASource: TDataSource);
 begin
+  lblMode.Visible := False;
+  gridRows.OnDblClick := CardClick;
+  with TButton.Create(Self) do
+  begin
+    Parent := pnlTools;
+    SetBounds(MulDiv(202, Self.CurrentPPI, 96), navRows.Top,
+      MulDiv(124, Self.CurrentPPI, 96), navRows.Height);
+    Caption := 'Карточка';
+    OnClick := Self.CardClick;
+  end;
   AddColumn('title', 'Название фильма', 237);
   AddColumn('director', 'Режиссёр', 182);
   AddColumn('genre_id', 'Жанр', 114);

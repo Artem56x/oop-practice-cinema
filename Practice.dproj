@@ -133,6 +133,10 @@
             <FormType>dfm</FormType>
             <DesignClass>TFrame</DesignClass>
         </DCCReference>
+        <DCCReference Include="Source\Forms\uFilmCard.pas">
+            <Form>frmFilmCard</Form>
+            <FormType>dfm</FormType>
+        </DCCReference>
         <DCCReference Include="Source\Forms\uMain.pas">
             <Form>frmMain</Form>
             <FormType>dfm</FormType>

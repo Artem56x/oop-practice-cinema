@@ -43,6 +43,8 @@ type
     procedure btnClearClick(Sender: TObject);
     procedure btnAddGenreClick(Sender: TObject);
   private
+    FPhotoFolder: string;
+    procedure OpenCard(Sender: TObject);
     procedure UpdateFilmCount;
     procedure GenresAfterScroll(DataSet: TDataSet);
     procedure ClearInputs;
@@ -56,7 +58,7 @@ var
 implementation
 
 uses
-  uData, uCatalogFrame;
+  uData, uCatalogFrame, uFilmCard;
 
 {$R *.dfm}
 
@@ -64,13 +66,19 @@ uses
 procedure TfrmMain.FormCreate(Sender: TObject);
 var
   Path: string;
+  Catalog: TCatalogFrame;
 begin
   try
     Path := dmCinema.Connect;
     dmCinema.OpenCatalog;
-    TCatalogFrame.Create(tabFilms).ShowFilms(tabFilms, dmCinema.dsFilms);
+    FPhotoFolder := ExtractFileDir(ExtractFileDir(Path)) + '\Photo';
+    Catalog := TCatalogFrame.Create(tabFilms);
+    Catalog.OnOpenCard := OpenCard;
+    Catalog.ShowFilms(tabFilms, dmCinema.dsFilms);
     TCatalogFrame.Create(pnlGenres).ShowGenres(pnlGenres, dmCinema.dsGenres);
-    TCatalogFrame.Create(pnlGenreFilms).ShowFilms(pnlGenreFilms, dmCinema.dsGenreFilms);
+    Catalog := TCatalogFrame.Create(pnlGenreFilms);
+    Catalog.OnOpenCard := OpenCard;
+    Catalog.ShowFilms(pnlGenreFilms, dmCinema.dsGenreFilms);
     dmCinema.tblGenres.AfterScroll := GenresAfterScroll;
     chkAllFilmsClick(chkAllFilms);
     sbDatabase.SimpleText := Format(
@@ -85,6 +93,46 @@ begin
       sbDatabase.SimpleText := 'Каталог недоступен. Работа в памяти.';
       MessageDlg(E.Message, mtError, [mbOK], 0);
     end;
+  end;
+end;
+
+// После сохранения восстанавливаем позиции в двух независимых списках.
+procedure TfrmMain.OpenCard(Sender: TObject);
+var
+  Rows: TDataSet;
+  SelectedID, AllID, DetailID: Integer;
+begin
+  Rows := TCatalogFrame(Sender).gridRows.DataSource.DataSet;
+  if not Rows.Active or Rows.IsEmpty then
+  begin
+    ShowMessage('Сначала выберите фильм.');
+    Exit;
+  end;
+  SelectedID := Rows.FieldByName('id').AsInteger;
+  AllID := dmCinema.tblFilms.FieldByName('id').AsInteger;
+  DetailID := SelectedID;
+  if dmCinema.tblGenreFilms.Active and not dmCinema.tblGenreFilms.IsEmpty then
+    DetailID := dmCinema.tblGenreFilms.FieldByName('id').AsInteger;
+  try
+    if not TfrmFilmCard.EditFilm(Self, SelectedID, FPhotoFolder) then Exit;
+  except
+    on E: Exception do
+    begin
+      MessageDlg('Ошибка карточки.' + sLineBreak + E.Message, mtError, [mbOK], 0);
+      Exit;
+    end;
+  end;
+  try
+    dmCinema.tblFilms.Requery;
+    dmCinema.tblFilms.Locate('id', AllID, []);
+    dmCinema.OpenGenreFilms(chkAllFilms.Checked);
+    if not dmCinema.tblGenreFilms.IsEmpty then
+      dmCinema.tblGenreFilms.Locate('id', DetailID, []);
+    UpdateFilmCount;
+  except
+    on E: Exception do
+      MessageDlg('Фильм сохранён. Перезапустите приложение для обновления списков.'
+        + sLineBreak + E.Message, mtWarning, [mbOK], 0);
   end;
 end;
 
