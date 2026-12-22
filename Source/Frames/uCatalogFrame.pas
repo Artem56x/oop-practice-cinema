@@ -62,7 +62,8 @@ end;
 // Справочник использует собственный набор данных.
 procedure TCatalogFrame.ShowGenres(AHost: TWinControl; ASource: TDataSource);
 begin
-  AddColumn('genre_name', 'Название жанра', 360);
+  lblMode.Visible := False;
+  AddColumn('genre_name', 'Название жанра', 228);
   Bind(AHost, ASource);
 end;
 

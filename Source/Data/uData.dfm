@@ -1,5 +1,5 @@
 object dmCinema: TdmCinema
-  Height = 240
+  Height = 328
   Width = 440
   object conCinema: TADOConnection
     LoginPrompt = False
@@ -31,5 +31,18 @@ object dmCinema: TdmCinema
     DataSet = tblGenres
     Left = 320
     Top = 136
+  end
+  object tblGenreFilms: TADOTable
+    Connection = conCinema
+    LockType = ltReadOnly
+    TableName = 'Films'
+    Left = 184
+    Top = 232
+  end
+  object dsGenreFilms: TDataSource
+    AutoEdit = False
+    DataSet = tblGenreFilms
+    Left = 320
+    Top = 232
   end
 end

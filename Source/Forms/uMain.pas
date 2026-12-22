@@ -4,13 +4,19 @@ interface
 
 uses
   System.SysUtils, System.Classes, Vcl.Controls, Vcl.Forms,
-  Vcl.ComCtrls, Vcl.Dialogs, Vcl.StdCtrls, uClasses;
+  Data.DB, Vcl.ExtCtrls, Vcl.ComCtrls, Vcl.Dialogs, Vcl.StdCtrls, uClasses;
 
 type
   TfrmMain = class(TForm)
     pages: TPageControl;
     tabFilms: TTabSheet;
     tabGenres: TTabSheet;
+    pnlFilter: TPanel;
+    chkAllFilms: TCheckBox;
+    lblFilmCount: TLabel;
+    pnlGenres: TPanel;
+    splGenres: TSplitter;
+    pnlGenreFilms: TPanel;
     tabPractice: TTabSheet;
     lblTitle: TLabel;
     lblDirector: TLabel;
@@ -30,11 +36,15 @@ type
     memFilms: TMemo;
     sbDatabase: TStatusBar;
     procedure FormCreate(Sender: TObject);
+    procedure chkAllFilmsClick(Sender: TObject);
+    procedure FormDestroy(Sender: TObject);
     procedure btnAddFilmClick(Sender: TObject);
     procedure btnLoadExamplesClick(Sender: TObject);
     procedure btnClearClick(Sender: TObject);
     procedure btnAddGenreClick(Sender: TObject);
   private
+    procedure UpdateFilmCount;
+    procedure GenresAfterScroll(DataSet: TDataSet);
     procedure ClearInputs;
     procedure ShowItem(AItem: TCatalogItem);
     function ReadFilm: TFilm;
@@ -59,7 +69,10 @@ begin
     Path := dmCinema.Connect;
     dmCinema.OpenCatalog;
     TCatalogFrame.Create(tabFilms).ShowFilms(tabFilms, dmCinema.dsFilms);
-    TCatalogFrame.Create(tabGenres).ShowGenres(tabGenres, dmCinema.dsGenres);
+    TCatalogFrame.Create(pnlGenres).ShowGenres(pnlGenres, dmCinema.dsGenres);
+    TCatalogFrame.Create(pnlGenreFilms).ShowFilms(pnlGenreFilms, dmCinema.dsGenreFilms);
+    dmCinema.tblGenres.AfterScroll := GenresAfterScroll;
+    chkAllFilmsClick(chkAllFilms);
     sbDatabase.SimpleText := Format(
       'База данных подключена — %s    |    Фильмов: %d    |    Жанров: %d',
       [Path, dmCinema.tblFilms.RecordCount, dmCinema.tblGenres.RecordCount]);
@@ -71,6 +84,53 @@ begin
       tabGenres.TabVisible := False;
       sbDatabase.SimpleText := 'Каталог недоступен. Работа в памяти.';
       MessageDlg(E.Message, mtError, [mbOK], 0);
+    end;
+  end;
+end;
+
+// Модуль данных создаётся раньше формы и переживает её.
+procedure TfrmMain.FormDestroy(Sender: TObject);
+begin
+  if Assigned(dmCinema) then
+    dmCinema.tblGenres.AfterScroll := nil;
+end;
+
+// Считаем строки правой таблицы, включая случай пустого жанра.
+procedure TfrmMain.UpdateFilmCount;
+var
+  GroupName: string;
+begin
+  if not dmCinema.tblGenreFilms.Active then
+  begin
+    lblFilmCount.Caption := 'Список недоступен';
+    Exit;
+  end;
+  if chkAllFilms.Checked then
+    GroupName := 'Весь каталог'
+  else
+    GroupName := dmCinema.tblGenres.FieldByName('genre_name').AsString;
+  lblFilmCount.Caption := Format('%s   |   Записей: %d',
+    [GroupName, dmCinema.tblGenreFilms.RecordCount]);
+end;
+
+// ADO перестраивает подчинённый набор при смене жанра.
+procedure TfrmMain.GenresAfterScroll(DataSet: TDataSet);
+begin
+  UpdateFilmCount;
+end;
+
+// При ошибке оставляем доступ к независимому каталогу.
+procedure TfrmMain.chkAllFilmsClick(Sender: TObject);
+begin
+  try
+    dmCinema.OpenGenreFilms(chkAllFilms.Checked);
+    UpdateFilmCount;
+  except
+    on E: Exception do
+    begin
+      lblFilmCount.Caption := 'Список недоступен';
+      MessageDlg('Не удалось открыть фильмы по жанрам.' + sLineBreak +
+        E.Message, mtError, [mbOK], 0);
     end;
   end;
 end;

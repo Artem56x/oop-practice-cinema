@@ -12,6 +12,8 @@ type
     tblGenres: TADOTable;
     dsFilms: TDataSource;
     dsGenres: TDataSource;
+    tblGenreFilms: TADOTable;
+    dsGenreFilms: TDataSource;
   private
     FNames: array of record
       ID: Integer;
@@ -22,6 +24,7 @@ type
   public
     function Connect: string;
     procedure OpenCatalog;
+    procedure OpenGenreFilms(AShowAll: Boolean);
   end;
 
 var
@@ -98,6 +101,7 @@ procedure TdmCinema.OpenCatalog;
 var
   N: Integer;
 begin
+  tblGenreFilms.Close;
   tblFilms.Close;
   tblGenres.Close;
   SetLength(FNames, 0);
@@ -121,6 +125,25 @@ begin
     tblGenres.Close;
     raise;
   end;
+end;
+
+// Отдельная копия набора Films сохраняет позицию основного каталога.
+procedure TdmCinema.OpenGenreFilms(AShowAll: Boolean);
+begin
+  tblGenreFilms.Close;
+  tblGenreFilms.MasterSource := nil;
+  tblGenreFilms.MasterFields := '';
+  tblGenreFilms.IndexFieldNames := '';
+  if not AShowAll then
+  begin
+    tblGenreFilms.MasterSource := dsGenres;
+    tblGenreFilms.IndexFieldNames := 'genre_id';
+    tblGenreFilms.MasterFields := 'id';
+  end;
+  // При каждом открытии ADO заново создаёт динамические поля.
+  tblGenreFilms.Open;
+  tblGenreFilms.FieldByName('genre_id').OnGetText := GenreText;
+  (tblGenreFilms.FieldByName('rating') as TNumericField).DisplayFormat := '0.0';
 end;
 
 end.

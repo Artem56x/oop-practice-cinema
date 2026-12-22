@@ -14,6 +14,7 @@ object frmMain: TfrmMain
   Font.Style = []
   Position = poScreenCenter
   OnCreate = FormCreate
+  OnDestroy = FormDestroy
   TextHeight = 15
   object sbDatabase: TStatusBar
     Left = 0
@@ -40,6 +41,58 @@ object frmMain: TfrmMain
     end
     object tabGenres: TTabSheet
       Caption = #1046#1072#1085#1088#1099
+      object pnlFilter: TPanel
+        Left = 0
+        Top = 0
+        Width = 976
+        Height = 44
+        Align = alTop
+        BevelOuter = bvNone
+        TabOrder = 0
+        object lblFilmCount: TLabel
+          Left = 306
+          Top = 14
+          Caption = '...'
+        end
+        object chkAllFilms: TCheckBox
+          Left = 12
+          Top = 12
+          Width = 200
+          Height = 20
+          Caption = #1042#1089#1077#32#1092#1080#1083#1100#1084#1099
+          TabOrder = 0
+          OnClick = chkAllFilmsClick
+        end
+      end
+      object pnlGenres: TPanel
+        Left = 0
+        Top = 44
+        Width = 288
+        Height = 554
+        Align = alLeft
+        BevelOuter = bvNone
+        Constraints.MinWidth = 276
+        TabOrder = 1
+      end
+      object splGenres: TSplitter
+        Left = 288
+        Top = 44
+        Width = 6
+        Height = 554
+        AutoSnap = False
+        MinSize = 276
+        ResizeStyle = rsUpdate
+      end
+      object pnlGenreFilms: TPanel
+        Left = 294
+        Top = 44
+        Width = 682
+        Height = 554
+        Align = alClient
+        BevelOuter = bvNone
+        Constraints.MinWidth = 330
+        TabOrder = 2
+      end
     end
     object tabPractice: TTabSheet
       Caption = #1055#1088#1072#1082#1090#1080#1082#1072' '#1054#1054#1055' '#183' '#1074' '#1087#1072#1084#1103#1090#1080
