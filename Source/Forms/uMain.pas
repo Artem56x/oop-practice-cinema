@@ -1,20 +1,10 @@
-unit uMain;
+п»їunit uMain;
 
 interface
 
 uses
-  Winapi.Windows,
-  Winapi.Messages,
-  System.SysUtils,
-  System.Variants,
-  System.Classes,
-  System.DateUtils,
-  Vcl.Graphics,
-  Vcl.Controls,
-  Vcl.Forms,
-  Vcl.Dialogs,
-  Vcl.StdCtrls,
-  uClasses;
+  System.SysUtils, System.Classes, Vcl.Controls, Vcl.Forms,
+  Vcl.Dialogs, Vcl.StdCtrls, uClasses;
 
 type
   TfrmMain = class(TForm)
@@ -24,36 +14,24 @@ type
     lblDuration: TLabel;
     lblRating: TLabel;
     lblFilms: TLabel;
-
     edtTitle: TEdit;
     edtDirector: TEdit;
     edtReleaseYear: TEdit;
     edtDuration: TEdit;
     edtRating: TEdit;
-
     btnAddFilm: TButton;
     btnLoadExamples: TButton;
     btnClear: TButton;
-
+    btnAddGenre: TButton;
     memFilms: TMemo;
-
     procedure btnAddFilmClick(Sender: TObject);
     procedure btnLoadExamplesClick(Sender: TObject);
     procedure btnClearClick(Sender: TObject);
-
+    procedure btnAddGenreClick(Sender: TObject);
   private
-    // Очистка полей ввода
     procedure ClearInputs;
-
-    // Проверка введённых данных
-    function ValidateInputs(
-      out AReleaseYear: Integer;
-      out ADuration: Integer;
-      out ARating: Double
-    ): Boolean;
-
-  public
-
+    procedure ShowItem(AItem: TCatalogItem);
+    function ReadFilm: TFilm;
   end;
 
 var
@@ -63,7 +41,7 @@ implementation
 
 {$R *.dfm}
 
-// Очистка всех полей ввода
+// РЈР±РёСЂР°РµС‚ РІРІРµРґС‘РЅРЅС‹Рµ Р·РЅР°С‡РµРЅРёСЏ РїРѕСЃР»Рµ СѓСЃРїРµС€РЅРѕРіРѕ РґРѕР±Р°РІР»РµРЅРёСЏ.
 procedure TfrmMain.ClearInputs;
 begin
   edtTitle.Clear;
@@ -71,199 +49,122 @@ begin
   edtReleaseYear.Clear;
   edtDuration.Clear;
   edtRating.Clear;
-
   edtTitle.SetFocus;
 end;
 
-// Проверка корректности введённых данных
-function TfrmMain.ValidateInputs(
-  out AReleaseYear: Integer;
-  out ADuration: Integer;
-  out ARating: Double
-): Boolean;
+// РћРґРёРЅ РІС‹Р·РѕРІ РґР»СЏ С„РёР»СЊРјР° Рё Р¶Р°РЅСЂР°. Р’С‹Р±РѕСЂ СЂРµР°Р»РёР·Р°С†РёРё РґРµР»Р°РµС‚ Delphi.
+procedure TfrmMain.ShowItem(AItem: TCatalogItem);
+begin
+  memFilms.Lines.Add(AItem.GetInfo);
+end;
+
+// Р¤РѕСЂРјР° РїРµСЂРµРІРѕРґРёС‚ С‚РµРєСЃС‚ РІ С‡РёСЃР»Р°. Р”РѕРїСѓСЃС‚РёРјС‹Рµ Р·РЅР°С‡РµРЅРёСЏ РїСЂРѕРІРµСЂСЏРµС‚ TFilm.
+// Р’Р»Р°РґРµР»СЊС†РµРј СЃРѕР·РґР°РЅРЅРѕРіРѕ С„РёР»СЊРјР° СЃС‚Р°РЅРѕРІРёС‚СЃСЏ РІС‹Р·С‹РІР°СЋС‰РёР№ РјРµС‚РѕРґ.
+function TfrmMain.ReadFilm: TFilm;
 var
+  ReleaseYear, Duration: Integer;
+  Rating: Double;
   RatingText: string;
   Settings: TFormatSettings;
 begin
-  Result := False;
-
-  // Проверка названия фильма
-  if Trim(edtTitle.Text) = '' then
+  if not TryStrToInt(Trim(edtReleaseYear.Text), ReleaseYear) then
   begin
-    ShowMessage('Введите название фильма.');
-    edtTitle.SetFocus;
-    Exit;
-  end;
-
-  // Проверка имени режиссёра
-  if Trim(edtDirector.Text) = '' then
-  begin
-    ShowMessage('Введите имя режиссёра.');
-    edtDirector.SetFocus;
-    Exit;
-  end;
-
-  // Проверка года выпуска
-  if not TryStrToInt(
-    Trim(edtReleaseYear.Text),
-    AReleaseYear
-  ) then
-  begin
-    ShowMessage('Введите корректный год выпуска.');
     edtReleaseYear.SetFocus;
-    Exit;
+    raise ECatalogValidation.Create('Р’РІРµРґРёС‚Рµ РіРѕРґ РІС‹РїСѓСЃРєР° С†РµР»С‹Рј С‡РёСЃР»РѕРј.');
   end;
 
-  if (AReleaseYear < 1888) or
-     (AReleaseYear > YearOf(Date) + 1) then
+  if not TryStrToInt(Trim(edtDuration.Text), Duration) then
   begin
-    ShowMessage('Недопустимый год выпуска.');
-    edtReleaseYear.SetFocus;
-    Exit;
-  end;
-
-  // Проверка длительности фильма
-  if not TryStrToInt(
-    Trim(edtDuration.Text),
-    ADuration
-  ) then
-  begin
-    ShowMessage('Введите длительность фильма в минутах.');
     edtDuration.SetFocus;
-    Exit;
+    raise ECatalogValidation.Create('Р’РІРµРґРёС‚Рµ РґР»РёС‚РµР»СЊРЅРѕСЃС‚СЊ С†РµР»С‹Рј С‡РёСЃР»РѕРј.');
   end;
 
-  if ADuration <= 0 then
+  RatingText := Trim(edtRating.Text);
+  if RatingText = '' then
   begin
-    ShowMessage('Длительность должна быть больше нуля.');
-    edtDuration.SetFocus;
+    Result := TFilm.Create(edtTitle.Text, edtDirector.Text,
+      ReleaseYear, Duration);
     Exit;
   end;
 
-  // Поддержка точки и запятой при вводе рейтинга
+  // РџСЂРёРЅРёРјР°РµРј РѕР±Р° РґРµСЃСЏС‚РёС‡РЅС‹С… СЂР°Р·РґРµР»РёС‚РµР»СЏ Р±РµР· РёР·РјРµРЅРµРЅРёСЏ РЅР°СЃС‚СЂРѕРµРє Windows.
   Settings := TFormatSettings.Create;
   Settings.DecimalSeparator := '.';
-
-  RatingText := StringReplace(
-    Trim(edtRating.Text),
-    ',',
-    '.',
-    [rfReplaceAll]
-  );
-
-  // Проверка рейтинга
-  if not TryStrToFloat(
-    RatingText,
-    ARating,
-    Settings
-  ) then
+  RatingText := StringReplace(RatingText, ',', '.', [rfReplaceAll]);
+  if not TryStrToFloat(RatingText, Rating, Settings) then
   begin
-    ShowMessage('Введите корректный рейтинг.');
     edtRating.SetFocus;
-    Exit;
+    raise ECatalogValidation.Create('Р’РІРµРґРёС‚Рµ СЂРµР№С‚РёРЅРі С‡РёСЃР»РѕРј РёР»Рё РѕСЃС‚Р°РІСЊС‚Рµ РїРѕР»Рµ РїСѓСЃС‚С‹Рј.');
   end;
 
-  if not ((ARating >= 0) and (ARating <= 10)) then
-  begin
-    ShowMessage('Рейтинг должен быть от 0 до 10.');
-    edtRating.SetFocus;
-    Exit;
-  end;
-
-  Result := True;
+  Result := TFilm.Create(edtTitle.Text, edtDirector.Text,
+    ReleaseYear, Duration, Rating);
 end;
 
-// Создание одного объекта фильма
+// РџСЂРё РѕС€РёР±РєРµ РІРІРѕРґР° СЃРѕС…СЂР°РЅСЏРµС‚ Р·РЅР°С‡РµРЅРёСЏ С„РѕСЂРјС‹ РґР»СЏ РёСЃРїСЂР°РІР»РµРЅРёСЏ.
 procedure TfrmMain.btnAddFilmClick(Sender: TObject);
 var
   Film: TFilm;
-  ReleaseYear: Integer;
-  Duration: Integer;
-  Rating: Double;
 begin
-  // Проверка данных перед созданием объекта
-  if not ValidateInputs(
-    ReleaseYear,
-    Duration,
-    Rating
-  ) then
-    Exit;
-
-  // Создание объекта
-  Film := TFilm.Create(
-    Trim(edtTitle.Text),
-    Trim(edtDirector.Text),
-    ReleaseYear,
-    Duration,
-    Rating
-  );
-
   try
-    // Вывод информации об объекте
-    memFilms.Lines.Add(Film.GetInfo);
-
-    // Очистка полей после добавления
+    Film := ReadFilm;
+    try
+      ShowItem(Film);
+    finally
+      Film.Free;
+    end;
     ClearInputs;
-  finally
-    // Освобождение оперативной памяти
-    Film.Free;
+  except
+    on E: ECatalogValidation do
+      ShowMessage(E.Message);
   end;
 end;
 
-// Создание массива из трёх объектов
+// Р—Р°РїСЂР°С€РёРІР°РµС‚ РЅР°Р·РІР°РЅРёРµ Рё РїРµСЂРµРґР°С‘С‚ Р¶Р°РЅСЂ РІ РѕР±С‰РёР№ РјРµС‚РѕРґ РІС‹РІРѕРґР°.
+procedure TfrmMain.btnAddGenreClick(Sender: TObject);
+var
+  GenreName: string;
+  Genre: TGenre;
+begin
+  GenreName := '';
+  if not InputQuery('РќРѕРІС‹Р№ Р¶Р°РЅСЂ', 'РќР°Р·РІР°РЅРёРµ Р¶Р°РЅСЂР°', GenreName) then
+    Exit;
+
+  try
+    Genre := TGenre.Create(GenreName);
+    try
+      ShowItem(Genre);
+    finally
+      Genre.Free;
+    end;
+  except
+    on E: ECatalogValidation do
+      ShowMessage(E.Message);
+  end;
+end;
+
+// Р—Р°РіСЂСѓР¶Р°РµС‚ С‚СЂРё РѕР±СЉРµРєС‚Р° С„РёР»СЊРјР°, Р·РЅР°РєРѕРјС‹Рµ РїРѕ Р·Р°РЅСЏС‚РёСЋ 1.2.
 procedure TfrmMain.btnLoadExamplesClick(Sender: TObject);
 var
   Films: array[0..2] of TFilm;
   I: Integer;
 begin
-  // Инициализация ссылок
   for I := Low(Films) to High(Films) do
     Films[I] := nil;
 
   try
-    // Первый фильм
-    Films[0] := TFilm.Create(
-      'Интерстеллар',
-      'Кристофер Нолан',
-      2014,
-      169,
-      8.7
-    );
-
-    // Второй фильм
-    Films[1] := TFilm.Create(
-      'Начало',
-      'Кристофер Нолан',
-      2010,
-      148,
-      8.8
-    );
-
-    // Третий фильм
-    Films[2] := TFilm.Create(
-      'Дюна',
-      'Дени Вильнёв',
-      2021,
-      155,
-      8.0
-    );
-
-    // Вывод информации обо всех объектах
+    Films[0] := TFilm.Create('РРЅС‚РµСЂСЃС‚РµР»Р»Р°СЂ', 'РљСЂРёСЃС‚РѕС„РµСЂ РќРѕР»Р°РЅ', 2014, 169, 8.7);
+    Films[1] := TFilm.Create('РќР°С‡Р°Р»Рѕ', 'РљСЂРёСЃС‚РѕС„РµСЂ РќРѕР»Р°РЅ', 2010, 148, 8.8);
+    Films[2] := TFilm.Create('Р”СЋРЅР°', 'Р”РµРЅРё Р’РёР»СЊРЅС‘РІ', 2021, 155, 8.0);
     for I := Low(Films) to High(Films) do
-    begin
-      memFilms.Lines.Add(Films[I].GetInfo);
-    end;
-
+      ShowItem(Films[I]);
   finally
-    // Освобождение всех созданных объектов
     for I := Low(Films) to High(Films) do
-    begin
       Films[I].Free;
-    end;
   end;
 end;
 
-// Очистка списка фильмов
+// РћС‡РёС‰Р°РµС‚ С‚РµРєСЃС‚ СЂРµР·СѓР»СЊС‚Р°С‚Р° Рё РїРѕР»СЏ С„РѕСЂРјС‹.
 procedure TfrmMain.btnClearClick(Sender: TObject);
 begin
   memFilms.Clear;

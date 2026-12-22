@@ -1,7 +1,7 @@
 object frmMain: TfrmMain
   Left = 0
   Top = 0
-  Caption = 'Cinema'
+  Caption = 'Cinema 2.0'
   ClientHeight = 611
   ClientWidth = 984
   Color = clWhite
@@ -27,7 +27,7 @@ object frmMain: TfrmMain
     Caption = #1056#1077#1078#1080#1089#1089#1105#1088
   end
   object lblReleaseYear: TLabel
-    Left = 630
+    Left = 670
     Top = 30
     Width = 68
     Height = 15
@@ -121,16 +121,23 @@ object frmMain: TfrmMain
     TabOrder = 7
     OnClick = btnClearClick
   end
+  object btnAddGenre: TButton
+    Left = 705
+    Top = 195
+    Width = 245
+    Height = 40
+    Caption = #1044#1086#1073#1072#1074#1080#1090#1100' '#1078#1072#1085#1088
+    TabOrder = 8
+    OnClick = btnAddGenreClick
+  end
   object memFilms: TMemo
     Left = 30
     Top = 295
     Width = 920
     Height = 280
-    Lines.Strings = (
-      '')
     ReadOnly = True
     ScrollBars = ssBoth
-    TabOrder = 8
+    TabOrder = 9
     WordWrap = False
   end
 end
