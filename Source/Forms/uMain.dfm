@@ -11,6 +11,7 @@ object frmMain: TfrmMain
   Font.Name = 'Segoe UI'
   Font.Style = []
   Position = poScreenCenter
+  OnCreate = FormCreate
   TextHeight = 15
   object lblTitle: TLabel
     Left = 30
@@ -129,6 +130,16 @@ object frmMain: TfrmMain
     Caption = #1044#1086#1073#1072#1074#1080#1090#1100' '#1078#1072#1085#1088
     TabOrder = 8
     OnClick = btnAddGenreClick
+  end
+  object sbDatabase: TStatusBar
+    Left = 0
+    Top = 589
+    Width = 984
+    Height = 22
+    Panels = <>
+    SimplePanel = True
+    ExplicitTop = 581
+    ExplicitWidth = 982
   end
   object memFilms: TMemo
     Left = 30

@@ -4,7 +4,7 @@ interface
 
 uses
   System.SysUtils, System.Classes, Vcl.Controls, Vcl.Forms,
-  Vcl.Dialogs, Vcl.StdCtrls, uClasses;
+  Vcl.ComCtrls, Vcl.Dialogs, Vcl.StdCtrls, uClasses;
 
 type
   TfrmMain = class(TForm)
@@ -24,6 +24,8 @@ type
     btnClear: TButton;
     btnAddGenre: TButton;
     memFilms: TMemo;
+    sbDatabase: TStatusBar;
+    procedure FormCreate(Sender: TObject);
     procedure btnAddFilmClick(Sender: TObject);
     procedure btnLoadExamplesClick(Sender: TObject);
     procedure btnClearClick(Sender: TObject);
@@ -39,7 +41,27 @@ var
 
 implementation
 
+uses
+  uData;
+
 {$R *.dfm}
+
+// При ошибке оставляем доступными учебные операции в памяти.
+procedure TfrmMain.FormCreate(Sender: TObject);
+var
+  Path: string;
+begin
+  try
+    Path := dmCinema.Connect;
+    sbDatabase.SimpleText := 'База данных подключена — ' + Path;
+  except
+    on E: Exception do
+    begin
+      sbDatabase.SimpleText := 'Нет подключения к базе. Работа в памяти.';
+      MessageDlg(E.Message, mtError, [mbOK], 0);
+    end;
+  end;
+end;
 
 // Убирает введённые значения после успешного добавления.
 procedure TfrmMain.ClearInputs;

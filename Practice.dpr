@@ -2,6 +2,7 @@ program Practice;
 
 uses
   Vcl.Forms,
+  uData in 'Source\Data\uData.pas' {dmCinema: TDataModule},
   uMain in 'Source\Forms\uMain.pas' {frmMain},
   uClasses in 'Source\Models\uClasses.pas';
 
@@ -10,6 +11,7 @@ uses
 begin
   Application.Initialize;
   Application.MainFormOnTaskbar := True;
+  Application.CreateForm(TdmCinema, dmCinema);
   Application.CreateForm(TfrmMain, frmMain);
   Application.Run;
 end.
