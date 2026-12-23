@@ -35,3 +35,5 @@ Backups/
 
 # Пользовательские настройки
 Config/settings.ini
+# Учебная копия базы данных
+DB/study.accdb
