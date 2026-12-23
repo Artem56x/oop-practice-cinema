@@ -4,7 +4,7 @@ interface
 
 uses
   System.SysUtils, System.Classes, Vcl.Controls, Vcl.Forms,
-  uData, Data.DB, Vcl.ExtCtrls, Vcl.ComCtrls, Vcl.Dialogs, Vcl.StdCtrls, uClasses;
+  uData, uCatalogFrame, Data.DB, Vcl.ExtCtrls, Vcl.ComCtrls, Vcl.Dialogs, Vcl.StdCtrls, uClasses;
 
 type
   TfrmMain = class(TForm)
@@ -43,6 +43,7 @@ type
     procedure btnClearClick(Sender: TObject);
     procedure btnAddGenreClick(Sender: TObject);
   private
+    FMainCatalog: TCatalogFrame;
     FPhotoFolder, FDatabasePath: string;
     FSearchField, FSearchMode: TComboBox;
     FSearchText: TEdit;
@@ -85,7 +86,7 @@ var
 implementation
 
 uses
-  uCatalogFrame, uFilmCard, uFilmService;
+  uFilmCard, uFilmService;
 
 {$R *.dfm}
 
@@ -104,7 +105,9 @@ begin
     Catalog.OnOpenCard := OpenCard;
     Catalog.OnAddFilm := AddCatalogFilm;
     Catalog.OnDeleteFilm := DeleteCatalogFilm;
-    Catalog.ShowFilms(tabFilms, dmCinema.dsFilms);
+    dmCinema.dsFilms.DataSet := nil;
+    FMainCatalog := Catalog;
+    Catalog.ShowFilms(tabFilms, dmCinema.dsFilms, True);
     CreateSearchBar;
     TCatalogFrame.Create(pnlGenres).ShowGenres(pnlGenres, dmCinema.dsGenres);
     Catalog := TCatalogFrame.Create(pnlGenreFilms);
@@ -133,7 +136,7 @@ end;
 function SelectedFilmID(Rows: TDataSet): Integer;
 begin
   Result := 0;
-  if Rows.Active and not Rows.IsEmpty then
+  if Assigned(Rows) and Rows.Active and not Rows.IsEmpty then
     Result := Rows.FieldByName('id').AsInteger;
 end;
 
@@ -352,7 +355,11 @@ end;
 // Переход между вкладками снимает отбор. Модальная карточка его сохраняет.
 procedure TfrmMain.PageChanged(Sender: TObject);
 begin
-  if pages.ActivePage <> tabFilms then ResetOptions(Sender);
+  if pages.ActivePage <> tabFilms then
+  begin
+    FMainCatalog.ResetSort;
+    ResetOptions(Sender);
+  end;
 end;
 
 // Строим только проверенные условия. Пустые границы не ограничивают выборку.
@@ -466,9 +473,8 @@ begin
   except
     on E: Exception do
     begin
-      dmCinema.ShowAllFilms;
-      sbDatabase.SimpleText := Format('Фильтры не применены. Записей: %d', [dmCinema.tblFilms.RecordCount]);
-      FSearchInfo.Caption := 'Показан весь каталог. Ошибка поиска: ' + E.Message;
+      sbDatabase.SimpleText := 'Не удалось применить условия. Исправьте ввод или нажмите «Сбросить».';
+      FSearchInfo.Caption := 'Ошибка поиска: ' + E.Message;
       FSearchInfo.Hint := E.Message;
       FSearchInfo.ShowHint := True;
     end;
@@ -492,6 +498,7 @@ begin
   if FSearchMode.ItemIndex = 1 then QueryText := S;
   Conditions := ReadOptions;
   dmCinema.FilterFilms(FieldName, QueryText, Conditions);
+  FMainCatalog.ApplySort;
   Rows := dmCinema.dsFilms.DataSet;
   Missing := False;
   if (KeepID > 0) and (AfterWrite or (S = '')) then
@@ -563,7 +570,7 @@ begin
     Exit;
   end;
   Rows := TCatalogFrame(Sender).gridRows.DataSource.DataSet;
-  if not Rows.Active then Exit;
+  if (Rows = nil) or not Rows.Active then Exit;
   AllID := SelectedFilmID(dmCinema.dsFilms.DataSet);
   DetailID := SelectedFilmID(dmCinema.tblGenreFilms);
   GenreID := 0;

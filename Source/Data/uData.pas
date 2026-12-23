@@ -28,6 +28,8 @@ type
       ID: Integer;
       Genre: string;
     end;
+    procedure PrepareQuery;
+    procedure CalcFilmFields(DataSet: TDataSet);
     procedure GenreText(Sender: TField; var Text: string; DisplayText: Boolean);
     function DatabasePath: string;
   public
@@ -167,12 +169,78 @@ begin
     Items.AddObject(FNames[I].Genre, TObject(NativeInt(FNames[I].ID)));
 end;
 
+const
+  CatalogSQL = 'SELECT F.*, G.[genre_name] AS [genre_text] FROM [Films] AS F ' +
+    'LEFT JOIN [Genres] AS G ON F.[genre_id] = G.[id] WHERE 1=1';
+
+// Значения существуют только в памяти. Длительность в Access остаётся числом минут.
+procedure TdmCinema.CalcFilmFields(DataSet: TDataSet);
+var
+  Minutes: Integer;
+begin
+  DataSet.FieldByName('title_year').AsString :=
+    DataSet.FieldByName('title').AsString + ' (' +
+    DataSet.FieldByName('release_year').AsString + ')';
+  Minutes := DataSet.FieldByName('duration_min').AsInteger;
+  DataSet.FieldByName('duration_text').AsString :=
+    Format('%d ч %.2d мин', [Minutes div 60, Minutes mod 60]);
+end;
+
+// Аналог Add All Fields в редакторе Delphi. Получаем реальные типы полей
+// из пустой выборки ACE до первого открытия рабочего запроса.
+procedure TdmCinema.PrepareQuery;
+var
+  Schema: TADOQuery;
+  I: Integer;
+
+  procedure AddCalculated(const AName: string; ASize: Integer);
+  var
+    Field: TWideStringField;
+  begin
+    Field := TWideStringField.Create(FSearch);
+    Field.FieldName := AName;
+    Field.FieldKind := fkCalculated;
+    Field.Size := ASize;
+    Field.DataSet := FSearch;
+  end;
+
+begin
+  if Assigned(FSearch) then Exit;
+  FSearch := TADOQuery.Create(Self);
+  try
+    FSearch.Connection := conCinema;
+    FSearch.LockType := ltReadOnly;
+    FSearch.CursorLocation := clUseClient;
+    FSearch.CursorType := ctStatic;
+    Schema := TADOQuery.Create(nil);
+    try
+      Schema.Connection := conCinema;
+      Schema.LockType := ltReadOnly;
+      Schema.SQL.Text := CatalogSQL + ' AND 1=0';
+      Schema.Open;
+      FSearch.FieldDefs.Assign(Schema.FieldDefs);
+      for I := 0 to FSearch.FieldDefs.Count - 1 do
+        FSearch.FieldDefs[I].CreateField(FSearch);
+    finally
+      Schema.Free;
+    end;
+    AddCalculated('title_year', 164);
+    AddCalculated('duration_text', 32);
+    FSearch.OnCalcFields := CalcFilmFields;
+    (FSearch.FieldByName('rating') as TNumericField).DisplayFormat := '0.0';
+  except
+    FreeAndNil(FSearch);
+    raise;
+  end;
+end;
+
 // Перед заменой выборки отвязываем сетку и сбрасываем старое условие ADO.
 procedure TdmCinema.ShowAllFilms;
 begin
-  if dsFilms.DataSet <> tblFilms then dsFilms.DataSet := tblFilms;
+  if Assigned(FSearch) and (dsFilms.DataSet = FSearch) then dsFilms.DataSet := nil;
   if Assigned(FSearch) then
   begin
+    if FSearch.Active then FSearch.Sort := '';
     FSearch.Filtered := False;
     FSearch.Filter := '';
     FSearch.Close;
@@ -205,7 +273,7 @@ begin
   if (AField <> 'title') and (AField <> 'director') then
     raise Exception.Create('Неизвестное поле поиска.');
   ShowAllFilms;
-  SQLText := 'SELECT * FROM [Films] WHERE 1=1';
+  SQLText := CatalogSQL;
   if AText <> '' then SQLText := SQLText + ' AND [' + AField + '] LIKE :needle';
   if F.Country <> '' then SQLText := SQLText + ' AND [country] LIKE :pCountry';
   if F.Favorites then SQLText := SQLText + ' AND [is_favorite] <> 0';
@@ -219,17 +287,8 @@ begin
   end;
   if F.MinRating >= 0 then SQLText := SQLText + ' AND [rating] >= :pLow';
   if F.MaxRating >= 0 then SQLText := SQLText + ' AND [rating] <= :pHigh';
-  if (SQLText = 'SELECT * FROM [Films] WHERE 1=1') and (F.LocalExpr = '') then Exit;
-
-  if not Assigned(FSearch) then
-  begin
-    FSearch := TADOQuery.Create(Self);
-    FSearch.Connection := conCinema;
-    FSearch.LockType := ltReadOnly;
-    FSearch.CursorLocation := clUseClient;
-    FSearch.CursorType := ctStatic;
-  end;
-  FSearch.SQL.Text := SQLText + ' ORDER BY [title], [id]';
+  PrepareQuery;
+  FSearch.SQL.Text := SQLText + ' ORDER BY F.[id]';
   if AText <> '' then BindText('needle', AText);
   if F.Country <> '' then BindText('pCountry', F.Country);
   // Небольшой допуск учитывает хвосты Single после переноса из старой базы.
@@ -238,8 +297,6 @@ begin
   if F.MaxRating >= 0 then
     FSearch.Parameters.ParamByName('pHigh').Value := F.MaxRating + 0.000001;
   FSearch.Open;
-  FSearch.FieldByName('genre_id').OnGetText := GenreText;
-  (FSearch.FieldByName('rating') as TNumericField).DisplayFormat := '0.0';
   FSearch.Filter := F.LocalExpr;
   FSearch.Filtered := F.LocalExpr <> '';
   dsFilms.DataSet := FSearch;
