@@ -87,7 +87,7 @@ var
 implementation
 
 uses
-  uFilmCard, uFilmService, uQueriesFrame;
+  uFilmCard, uFilmService, uQueriesFrame, uAnalyticsFrame;
 
 {$R *.dfm}
 
@@ -286,6 +286,7 @@ begin
     dmCinema.tblGenres.AfterScroll := GenresAfterScroll;
     chkAllFilmsClick(chkAllFilms);
     TQueriesTab.Attach(pages, dmCinema.conCinema, Path);
+    TAnalyticsFrame.Attach(pages, dmCinema.conCinema);
     sbDatabase.SimpleText := Format(
       'База данных подключена — %s    |    Фильмов: %d    |    Жанров: %d',
       [Path, dmCinema.tblFilms.RecordCount, dmCinema.tblGenres.RecordCount]);

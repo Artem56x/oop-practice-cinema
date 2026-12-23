@@ -5,6 +5,10 @@ interface
 uses Data.Win.ADODB;
 
 const
+  AnalyticsFilms = 'SELECT F.[release_year], F.[duration_min], F.[rating], F.[director], F.[country], F.[age_category] FROM [Films] AS F';
+  AnalyticsGenres = 'SELECT G.[genre_name] AS [genre_label], Count(F.[id]) AS [film_total], Avg(F.[rating]) AS [mean_score] FROM [Genres] AS G LEFT JOIN [Films] AS F ON G.[id] = F.[genre_id]';
+  AnalyticsGroupBy = ' GROUP BY G.[id], G.[genre_name] ORDER BY Count(F.[id]) DESC, G.[genre_name]';
+
   ReportNames: array[1..12] of string = (
     '1. Каталог с жанрами',
     '2. Фильмы выбранного жанра',
