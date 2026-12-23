@@ -6,6 +6,14 @@ uses
   System.SysUtils, System.Classes, Data.DB, Data.Win.ADODB;
 
 type
+  // Числовые границы рейтинга -1 означают отсутствие ограничения.
+  TFilmFilter = record
+    LocalExpr, Country: string;
+    MinRating, MaxRating: Double;
+    PosterMode, RatingMode: Integer;
+    Favorites: Boolean;
+  end;
+
   TdmCinema = class(TDataModule)
     conCinema: TADOConnection;
     tblFilms: TADOTable;
@@ -25,7 +33,8 @@ type
   public
     function Connect: string;
     procedure ShowAllFilms;
-    procedure FilterFilms(const AField, AText: string);
+    procedure GenreChoices(Items: TStrings);
+    procedure FilterFilms(const AField, AText: string; const F: TFilmFilter);
     procedure OpenCatalog;
     procedure OpenGenreFilms(AShowAll: Boolean);
   end;
@@ -149,22 +158,69 @@ begin
   (tblGenreFilms.FieldByName('rating') as TNumericField).DisplayFormat := '0.0';
 end;
 
-// Возвращаем источник таблицы и навигатора к полному каталогу.
+// Выбор жанра не перемещает указатель справочника на соседней вкладке.
+procedure TdmCinema.GenreChoices(Items: TStrings);
+var
+  I: Integer;
+begin
+  for I := 0 to High(FNames) do
+    Items.AddObject(FNames[I].Genre, TObject(NativeInt(FNames[I].ID)));
+end;
+
+// Перед заменой выборки отвязываем сетку и сбрасываем старое условие ADO.
 procedure TdmCinema.ShowAllFilms;
 begin
   if dsFilms.DataSet <> tblFilms then dsFilms.DataSet := tblFilms;
-  if Assigned(FSearch) then FSearch.Close;
+  if Assigned(FSearch) then
+  begin
+    FSearch.Filtered := False;
+    FSearch.Filter := '';
+    FSearch.Close;
+  end;
 end;
 
-// Имена столбцов выбираются только из списка. Текст передаём параметром.
-procedure TdmCinema.FilterFilms(const AField, AText: string);
+// SQL обрабатывает текст, пустые поля и дробные числа. Целые диапазоны,
+// жанр и формат применяются к клиентскому курсору через Filter и Filtered.
+procedure TdmCinema.FilterFilms(const AField, AText: string; const F: TFilmFilter);
 var
-  Pattern: string;
+  SQLText: string;
+
+  // Символы маски, введённые пользователем, ищутся буквально.
+  procedure BindText(const ParamName, S: string);
+  var
+    Pattern: string;
+  begin
+    Pattern := StringReplace(S, '[', '[[]', [rfReplaceAll]);
+    Pattern := StringReplace(Pattern, '%', '[%]', [rfReplaceAll]);
+    Pattern := StringReplace(Pattern, '_', '[_]', [rfReplaceAll]);
+    with FSearch.Parameters.ParamByName(ParamName) do
+    begin
+      DataType := ftWideString;
+      Size := Length(Pattern) + 2;
+      Value := '%' + Pattern + '%';
+    end;
+  end;
+
 begin
   if (AField <> 'title') and (AField <> 'director') then
     raise Exception.Create('Неизвестное поле поиска.');
   ShowAllFilms;
-  if AText = '' then Exit;
+  SQLText := 'SELECT * FROM [Films] WHERE 1=1';
+  if AText <> '' then SQLText := SQLText + ' AND [' + AField + '] LIKE :needle';
+  if F.Country <> '' then SQLText := SQLText + ' AND [country] LIKE :pCountry';
+  if F.Favorites then SQLText := SQLText + ' AND [is_favorite] <> 0';
+  case F.PosterMode of
+    1: SQLText := SQLText + ' AND [photo] IS NOT NULL AND Len(Trim([photo])) > 0';
+    2: SQLText := SQLText + ' AND ([photo] IS NULL OR Len(Trim([photo])) = 0)';
+  end;
+  case F.RatingMode of
+    1: SQLText := SQLText + ' AND [rating] IS NOT NULL';
+    2: SQLText := SQLText + ' AND [rating] IS NULL';
+  end;
+  if F.MinRating >= 0 then SQLText := SQLText + ' AND [rating] >= :pLow';
+  if F.MaxRating >= 0 then SQLText := SQLText + ' AND [rating] <= :pHigh';
+  if (SQLText = 'SELECT * FROM [Films] WHERE 1=1') and (F.LocalExpr = '') then Exit;
+
   if not Assigned(FSearch) then
   begin
     FSearch := TADOQuery.Create(Self);
@@ -173,22 +229,19 @@ begin
     FSearch.CursorLocation := clUseClient;
     FSearch.CursorType := ctStatic;
   end;
-
-  // В режиме ACE OLE DB символы шаблона в пользовательском тексте ищем буквально.
-  Pattern := StringReplace(AText, '[', '[[]', [rfReplaceAll]);
-  Pattern := StringReplace(Pattern, '%', '[%]', [rfReplaceAll]);
-  Pattern := StringReplace(Pattern, '_', '[_]', [rfReplaceAll]);
-  FSearch.SQL.Text := 'SELECT * FROM [Films] WHERE [' + AField +
-    '] LIKE :needle ORDER BY [title], [id]';
-  with FSearch.Parameters.ParamByName('needle') do
-  begin
-    DataType := ftWideString;
-    Size := Length(Pattern) + 2;
-    Value := '%' + Pattern + '%';
-  end;
+  FSearch.SQL.Text := SQLText + ' ORDER BY [title], [id]';
+  if AText <> '' then BindText('needle', AText);
+  if F.Country <> '' then BindText('pCountry', F.Country);
+  // Небольшой допуск учитывает хвосты Single после переноса из старой базы.
+  if F.MinRating >= 0 then
+    FSearch.Parameters.ParamByName('pLow').Value := F.MinRating - 0.000001;
+  if F.MaxRating >= 0 then
+    FSearch.Parameters.ParamByName('pHigh').Value := F.MaxRating + 0.000001;
   FSearch.Open;
   FSearch.FieldByName('genre_id').OnGetText := GenreText;
   (FSearch.FieldByName('rating') as TNumericField).DisplayFormat := '0.0';
+  FSearch.Filter := F.LocalExpr;
+  FSearch.Filtered := F.LocalExpr <> '';
   dsFilms.DataSet := FSearch;
 end;
 

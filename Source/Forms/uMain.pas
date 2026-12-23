@@ -4,7 +4,7 @@ interface
 
 uses
   System.SysUtils, System.Classes, Vcl.Controls, Vcl.Forms,
-  Data.DB, Vcl.ExtCtrls, Vcl.ComCtrls, Vcl.Dialogs, Vcl.StdCtrls, uClasses;
+  uData, Data.DB, Vcl.ExtCtrls, Vcl.ComCtrls, Vcl.Dialogs, Vcl.StdCtrls, uClasses;
 
 type
   TfrmMain = class(TForm)
@@ -48,6 +48,19 @@ type
     FSearchText: TEdit;
     FSearchInfo: TLabel;
     FSearchTimer: TTimer;
+    FBar: TPanel;
+    FOptions: TGroupBox;
+    FToggle: TButton;
+    FUse, FFavorites: TCheckBox;
+    FGenre, FFormat, FPoster, FScore: TComboBox;
+    FYearA, FYearB, FMinA, FMinB, FRateA, FRateB, FCountry, FAge: TEdit;
+    FResetting: Boolean;
+    procedure CreateOptions;
+    procedure ToggleOptions(Sender: TObject);
+    procedure FilterChanged(Sender: TObject);
+    procedure ResetOptions(Sender: TObject);
+    procedure PageChanged(Sender: TObject);
+    function ReadOptions: TFilmFilter;
     procedure CreateSearchBar;
     procedure SearchChanged(Sender: TObject);
     procedure SearchNow(Sender: TObject);
@@ -72,7 +85,7 @@ var
 implementation
 
 uses
-  uData, uCatalogFrame, uFilmCard, uFilmService;
+  uCatalogFrame, uFilmCard, uFilmService;
 
 {$R *.dfm}
 
@@ -143,6 +156,7 @@ var
 
 begin
   Bar := TPanel.Create(Self);
+  FBar := Bar;
   Bar.Parent := tabFilms;
   Bar.Align := alTop;
   Bar.Height := Px(72);
@@ -177,11 +191,11 @@ begin
   Btn := TButton.Create(Self);
   Place(Btn, 625, 8, 90, 29);
   Btn.Caption := 'Сбросить';
-  Btn.OnClick := ClearSearch;
+  Btn.OnClick := ResetOptions;
 
   FSearchInfo := TLabel.Create(Self);
   FSearchInfo.AutoSize := False;
-  Place(FSearchInfo, 12, 42, 703, 24);
+  Place(FSearchInfo, 142, 44, 575, 22);
   FSearchTimer := TTimer.Create(Self);
   FSearchTimer.Enabled := False;
   FSearchTimer.Interval := 300;
@@ -189,12 +203,236 @@ begin
   FSearchText.OnChange := SearchChanged;
   FSearchField.OnChange := SearchChanged;
   FSearchMode.OnChange := SearchChanged;
+  CreateOptions;
+  pages.OnChange := PageChanged;
   ApplySearch(0, False);
+end;
+
+// Условия на отдельной строке панели не меняют структуру формы в DFM.
+procedure TfrmMain.CreateOptions;
+var
+  ResetButton: TButton;
+
+  function Px(N: Integer): Integer;
+  begin
+    Result := (N * CurrentPPI + 48) div 96;
+  end;
+
+  procedure Place(C: TControl; X, Y, W: Integer);
+  begin
+    C.Parent := FOptions;
+    C.SetBounds(Px(X), Px(Y), Px(W), Px(25));
+  end;
+
+  procedure LabelAt(const S: string; X, Y: Integer);
+  var L: TLabel;
+  begin
+    L := TLabel.Create(Self);
+    Place(L, X, Y, 100);
+    L.Caption := S;
+  end;
+
+  function Combo(X, Y, W: Integer; const Values: array of string): TComboBox;
+  var S: string;
+  begin
+    Result := TComboBox.Create(Self);
+    Place(Result, X, Y, W);
+    Result.Style := csDropDownList;
+    for S in Values do Result.Items.Add(S);
+    Result.ItemIndex := 0;
+    Result.OnChange := FilterChanged;
+  end;
+
+  function Input(X, Y, W: Integer; const HintText: string): TEdit;
+  begin
+    Result := TEdit.Create(Self);
+    Place(Result, X, Y, W);
+    Result.TextHint := HintText;
+    Result.MaxLength := 10;
+    Result.OnChange := FilterChanged;
+    Result.OnKeyPress := SearchKey;
+  end;
+
+begin
+  FResetting := True;
+  FToggle := TButton.Create(Self);
+  FToggle.Parent := FBar;
+  FToggle.SetBounds(Px(12), Px(39), Px(122), Px(27));
+  FToggle.Caption := 'Фильтры';
+  FToggle.OnClick := ToggleOptions;
+  FOptions := TGroupBox.Create(Self);
+  FOptions.Visible := False;
+  FOptions.Parent := FBar;
+  FOptions.SetBounds(Px(10), Px(70), Px(709), Px(160));
+  FOptions.Caption := ' Условия отбора ';
+
+  FUse := TCheckBox.Create(Self);
+  Place(FUse, 10, 17, 175);
+  FUse.Caption := 'Включить фильтры';
+  FUse.OnClick := FilterChanged;
+  FFavorites := TCheckBox.Create(Self);
+  Place(FFavorites, 200, 17, 180);
+  FFavorites.Caption := 'Только избранное';
+  FFavorites.OnClick := FilterChanged;
+  LabelAt('Жанр', 10, 46);
+  FGenre := Combo(10, 64, 155, ['Все жанры']);
+  dmCinema.GenreChoices(FGenre.Items);
+  LabelAt('Год выпуска', 176, 46);
+  FYearA := Input(176, 64, 64, 'от');
+  FYearB := Input(245, 64, 64, 'до');
+  LabelAt('Рейтинг', 320, 46);
+  FRateA := Input(320, 64, 54, 'от');
+  FRateB := Input(379, 64, 54, 'до');
+  LabelAt('Минуты', 444, 46);
+  FMinA := Input(444, 64, 62, 'от');
+  FMinB := Input(511, 64, 62, 'до');
+  LabelAt('Формат', 584, 46);
+  FFormat := Combo(584, 64, 112, ['Любой', '2D', '3D']);
+
+  LabelAt('Страна', 10, 98);
+  FCountry := Input(10, 116, 155, 'Часть названия');
+  FCountry.MaxLength := 100;
+  LabelAt('Возраст', 176, 98);
+  FAge := Input(176, 116, 85, '12+');
+  LabelAt('Постер', 272, 98);
+  FPoster := Combo(272, 116, 141, ['Любой', 'С постером', 'Без постера']);
+  LabelAt('Оценка', 424, 98);
+  FScore := Combo(424, 116, 135, ['Любая', 'С оценкой', 'Без оценки']);
+  ResetButton := TButton.Create(Self);
+  Place(ResetButton, 570, 114, 126);
+  ResetButton.Caption := 'Сбросить всё';
+  ResetButton.OnClick := ResetOptions;
+  FResetting := False;
+end;
+
+// Раскрытие и сворачивание не меняют текущую выборку.
+procedure TfrmMain.ToggleOptions(Sender: TObject);
+begin
+  FOptions.Visible := not FOptions.Visible;
+  if FOptions.Visible then FBar.Height := FOptions.Top + FOptions.Height + 6
+  else FBar.Height := FOptions.Top + 2;
+end;
+
+// При вводе в числовые поля ждём паузу, чтобы не мешать набору.
+procedure TfrmMain.FilterChanged(Sender: TObject);
+begin
+  if FResetting then Exit;
+  FRateA.Enabled := FScore.ItemIndex <> 2;
+  FRateB.Enabled := FRateA.Enabled;
+  FSearchTimer.Enabled := False;
+  if (Sender is TEdit) and FUse.Checked then FSearchTimer.Enabled := True
+  else SearchNow(Sender);
+end;
+
+// Общий сброс возвращает полный каталог даже при пустом результате.
+procedure TfrmMain.ResetOptions(Sender: TObject);
+var I: Integer;
+begin
+  FResetting := True;
+  try
+    FSearchTimer.Enabled := False;
+    FSearchText.Clear;
+    for I := 0 to FOptions.ControlCount - 1 do
+    begin
+      if FOptions.Controls[I] is TComboBox then
+        TComboBox(FOptions.Controls[I]).ItemIndex := 0
+      else if FOptions.Controls[I] is TEdit then
+        TEdit(FOptions.Controls[I]).Clear
+      else if FOptions.Controls[I] is TCheckBox then
+        TCheckBox(FOptions.Controls[I]).Checked := False;
+    end;
+    FRateA.Enabled := True;
+    FRateB.Enabled := True;
+  finally
+    FResetting := False;
+  end;
+  SearchNow(Sender);
+end;
+
+// Переход между вкладками снимает отбор. Модальная карточка его сохраняет.
+procedure TfrmMain.PageChanged(Sender: TObject);
+begin
+  if pages.ActivePage <> tabFilms then ResetOptions(Sender);
+end;
+
+// Строим только проверенные условия. Пустые границы не ограничивают выборку.
+function TfrmMain.ReadOptions: TFilmFilter;
+var
+  Expr, Age: string;
+  G: Integer;
+
+  procedure Add(const Clause: string);
+  begin
+    if Expr <> '' then Expr := Expr + ' AND ';
+    Expr := Expr + Clause;
+  end;
+
+  procedure IntRange(A, B: TEdit; const Field, ALabel: string);
+  var L, H: Integer;
+  begin
+    L := 0;
+    H := MaxInt;
+    if Trim(A.Text) <> '' then
+    begin
+      if not TryStrToInt(Trim(A.Text), L) or (L < 1) then
+        raise EConvertError.Create(ALabel + ' — введите целое число больше нуля.');
+      Add(Field + ' >= ' + IntToStr(L));
+    end;
+    if Trim(B.Text) <> '' then
+    begin
+      if not TryStrToInt(Trim(B.Text), H) or (H < 1) then
+        raise EConvertError.Create(ALabel + ' — введите целое число больше нуля.');
+      Add(Field + ' <= ' + IntToStr(H));
+    end;
+    if L > H then raise EConvertError.Create(ALabel + ' — нижняя граница выше верхней.');
+  end;
+
+  function Rating(E: TEdit): Double;
+  var V: string; Settings: TFormatSettings;
+  begin
+    V := Trim(E.Text);
+    if V = '' then Exit(-1);
+    Settings := TFormatSettings.Create;
+    Settings.DecimalSeparator := '.';
+    V := StringReplace(V, ',', '.', [rfReplaceAll]);
+    if not TryStrToFloat(V, Result, Settings) or not ((Result >= 0) and (Result <= 10)) then
+      raise EConvertError.Create('Рейтинг должен быть от 0 до 10.');
+  end;
+
+begin
+  Result := Default(TFilmFilter);
+  Result.MinRating := -1;
+  Result.MaxRating := -1;
+  if not FUse.Checked then Exit;
+  Expr := '';
+  if FGenre.ItemIndex > 0 then
+  begin
+    G := Integer(NativeInt(FGenre.Items.Objects[FGenre.ItemIndex]));
+    Add('genre_id = ' + IntToStr(G));
+  end;
+  IntRange(FYearA, FYearB, 'release_year', 'Год');
+  IntRange(FMinA, FMinB, 'duration_min', 'Минуты');
+  if FFormat.ItemIndex > 0 then Add('film_format = ' + QuotedStr(FFormat.Text));
+  Age := Trim(FAge.Text);
+  if Age <> '' then Add('age_category = ' + QuotedStr(Age));
+  Result.LocalExpr := Expr;
+  Result.Country := Trim(FCountry.Text);
+  Result.Favorites := FFavorites.Checked;
+  Result.PosterMode := FPoster.ItemIndex;
+  Result.RatingMode := FScore.ItemIndex;
+  if Result.RatingMode <> 2 then
+  begin
+    Result.MinRating := Rating(FRateA);
+    Result.MaxRating := Rating(FRateB);
+    if (Result.MaxRating >= 0) and (Result.MinRating > Result.MaxRating) then
+      raise EConvertError.Create('Рейтинг — нижняя граница выше верхней.');
+  end;
 end;
 
 // Перезапуск таймера откладывает запрос до паузы во вводе.
 procedure TfrmMain.SearchChanged(Sender: TObject);
 begin
+  if FResetting then Exit;
   FSearchTimer.Enabled := False;
   if (Trim(FSearchText.Text) = '') or (Sender <> FSearchText) then
     SearchNow(Sender)
@@ -229,6 +467,7 @@ begin
     on E: Exception do
     begin
       dmCinema.ShowAllFilms;
+      sbDatabase.SimpleText := Format('Фильтры не применены. Записей: %d', [dmCinema.tblFilms.RecordCount]);
       FSearchInfo.Caption := 'Показан весь каталог. Ошибка поиска: ' + E.Message;
       FSearchInfo.Hint := E.Message;
       FSearchInfo.ShowHint := True;
@@ -236,42 +475,42 @@ begin
   end;
 end;
 
-// Locate оставляет весь список. LIKE меняет набор данных у общей сетки и навигатора.
+// В режиме перехода Locate ищет только внутри отобранных строк.
 procedure TfrmMain.ApplySearch(KeepID: Integer; AfterWrite: Boolean);
 var
-  FieldName, S: string;
+  FieldName, S, QueryText, Note: string;
   Rows: TDataSet;
+  Conditions: TFilmFilter;
+  Missing: Boolean;
 begin
   FSearchTimer.Enabled := False;
   FSearchInfo.ShowHint := False;
   if FSearchField.ItemIndex = 1 then FieldName := 'director'
   else FieldName := 'title';
   S := Trim(FSearchText.Text);
-  if (S <> '') and (FSearchMode.ItemIndex = 1) then
+  QueryText := '';
+  if FSearchMode.ItemIndex = 1 then QueryText := S;
+  Conditions := ReadOptions;
+  dmCinema.FilterFilms(FieldName, QueryText, Conditions);
+  Rows := dmCinema.dsFilms.DataSet;
+  Missing := False;
+  if (KeepID > 0) and (AfterWrite or (S = '')) then
+    Missing := Rows.IsEmpty or not Rows.Locate('id', KeepID, []);
+  if FUse.Checked then FToggle.Caption := 'Фильтры: вкл.'
+  else FToggle.Caption := 'Фильтры';
+  Note := Format('Записей: %d из %d', [Rows.RecordCount, dmCinema.tblFilms.RecordCount]);
+  sbDatabase.SimpleText := Note + '    |    ' + FDatabasePath;
+  if Rows.IsEmpty then Note := Note + '   •   Совпадений нет. Измените условия или сбросьте всё.'
+  else if AfterWrite and Missing then Note := Note + '   •   Запись вне отбора'
+  else if (S <> '') and (FSearchMode.ItemIndex = 0) and not AfterWrite then
   begin
-    dmCinema.FilterFilms(FieldName, S);
-    Rows := dmCinema.dsFilms.DataSet;
-    FSearchInfo.Caption := Format('Найдено: %d из %d   •   По любой части текста',
-      [Rows.RecordCount, dmCinema.tblFilms.RecordCount]);
-    if AfterWrite and (KeepID > 0) then
-      if Rows.IsEmpty or not Rows.Locate('id', KeepID, []) then
-        FSearchInfo.Caption := FSearchInfo.Caption + '   •   Запись вне отбора';
-    Exit;
-  end;
-  dmCinema.ShowAllFilms;
-  Rows := dmCinema.tblFilms;
-  if (KeepID > 0) and not Rows.IsEmpty then Rows.Locate('id', KeepID, []);
-  if S = '' then
-  begin
-    if FSearchMode.ItemIndex = 0 then
-      FSearchInfo.Caption := 'По началу строки. Все фильмы остаются в таблице.'
-    else FSearchInfo.Caption := 'По любой части текста. Пустая строка показывает весь каталог.';
+    if Rows.Locate(FieldName, S, [loCaseInsensitive, loPartialKey]) then
+      Note := Note + '   •   Найдено по началу строки'
+    else Note := Note + '   •   Начало строки не совпало. Попробуйте «Фильтровать».';
   end
-  else if AfterWrite then
-    FSearchInfo.Caption := 'Список обновлён. Нажмите Enter для повторного поиска.'
-  else if Rows.Locate(FieldName, S, [loCaseInsensitive, loPartialKey]) then
-    FSearchInfo.Caption := 'Выделено первое совпадение по началу строки.'
-  else FSearchInfo.Caption := 'Совпадений по началу строки нет. Попробуйте режим «Фильтровать».';
+  else if FSearchMode.ItemIndex = 1 then Note := Note + '   •   По любой части текста'
+  else Note := Note + '   •   Переход по началу строки';
+  FSearchInfo.Caption := Note;
 end;
 
 // Обновляем обе таблицы, оставляя выбранный жанр без изменений.
@@ -292,9 +531,7 @@ begin
         Note := Note + ' (вне отбора)';
     UpdateFilmCount;
     ApplySearch(AllID, True);
-    sbDatabase.SimpleText := Format('%s  |  Фильмов: %d  |  Жанров: %d  |  %s',
-      [Note, dmCinema.tblFilms.RecordCount, dmCinema.tblGenres.RecordCount,
-       FDatabasePath]);
+    sbDatabase.SimpleText := Note + '   |   ' + sbDatabase.SimpleText;
   except
     on E: Exception do
       MessageDlg(Action + '. Перезапустите программу для обновления списка.' +
@@ -394,6 +631,7 @@ end;
 // Модуль данных создаётся раньше формы и переживает её.
 procedure TfrmMain.FormDestroy(Sender: TObject);
 begin
+  if Assigned(pages) then pages.OnChange := nil;
   if Assigned(FSearchTimer) then FSearchTimer.Enabled := False;
   if Assigned(dmCinema) then
   begin
