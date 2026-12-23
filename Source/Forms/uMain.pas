@@ -274,6 +274,7 @@ begin
     Catalog.OnDeleteFilm := DeleteCatalogFilm;
     dmCinema.dsFilms.DataSet := nil;
     FMainCatalog := Catalog;
+    Catalog.EnablePosters(FPhotoFolder);
     Catalog.ShowFilms(tabFilms, dmCinema.dsFilms, True);
     CreateSearchBar;
     TCatalogFrame.Create(pnlGenres).ShowGenres(pnlGenres, dmCinema.dsGenres);

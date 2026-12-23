@@ -331,6 +331,24 @@
     Align = alBottom
     BevelOuter = bvNone
     TabOrder = 1
+    object btnChoosePoster: TButton
+      Left = 18
+      Top = 10
+      Width = 166
+      Height = 39
+      Caption = 'Выбрать постер…'
+      TabOrder = 2
+      OnClick = btnChoosePosterClick
+    end
+    object btnRemovePoster: TButton
+      Left = 192
+      Top = 10
+      Width = 146
+      Height = 39
+      Caption = 'Убрать постер'
+      TabOrder = 3
+      OnClick = btnRemovePosterClick
+    end
     object btnCancel: TButton
       Left = 524
       Top = 10

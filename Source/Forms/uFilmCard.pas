@@ -45,12 +45,19 @@ type
     dbId: TDBEdit;
     dbIsFavorite: TDBCheckBox;
     btnSave: TButton;
+    btnChoosePoster: TButton;
+    btnRemovePoster: TButton;
+
     btnCancel: TButton;
+    procedure btnChoosePosterClick(Sender: TObject);
+    procedure btnRemovePosterClick(Sender: TObject);
     procedure btnSaveClick(Sender: TObject);
     procedure btnCancelClick(Sender: TObject);
     procedure tblCardBeforePost(DataSet: TDataSet);
   private
     FCanPost: Boolean;
+    FPhotoFolder, FPendingName, FCreatedFile: string;
+    FPending: TMemoryStream;
     procedure LoadPoster(const AFolder: string);
     procedure Prepare(AID, AGenreID: Integer; const AFolder: string);
   public
@@ -61,7 +68,7 @@ type
 implementation
 
 uses
-  uData, uFilmService;
+  uData, uFilmService, uPosterService, Vcl.ExtDlgs;
 
 {$R *.dfm}
 
@@ -88,6 +95,7 @@ begin
         Card.tblCard.Cancel;
     end;
   finally
+    Card.FPending.Free;
     Card.Free;
   end;
 end;
@@ -95,6 +103,7 @@ end;
 // Список жанров карточки не связан с выбранным жанром главного окна.
 procedure TfrmFilmCard.Prepare(AID, AGenreID: Integer; const AFolder: string);
 begin
+  FPhotoFolder := AFolder;
   qryGenreList.Connection := dmCinema.conCinema;
   qryGenreList.SQL.Text := 'SELECT [id], [genre_name] FROM [Genres] ORDER BY [genre_name]';
   qryGenreList.Open;
@@ -113,6 +122,8 @@ begin
     tblCard.FieldByName('created_at').AsDateTime := Now;
     tblCard.FieldByName('is_favorite').AsBoolean := False;
     tblCard.FieldByName('rating').Clear;
+    tblCard.FieldByName('photo').Clear;
+    LoadPoster(AFolder);
     if AGenreID > 0 then tblCard.FieldByName('genre_id').AsInteger := AGenreID
     else tblCard.FieldByName('genre_id').Clear;
     Exit;
@@ -126,20 +137,64 @@ end;
 
 // Отсутствие изображения не мешает работе с полями фильма.
 procedure TfrmFilmCard.LoadPoster(const AFolder: string);
-var
-  FileName: string;
 begin
-  FileName := ExtractFileName(tblCard.FieldByName('photo').AsString);
-  if (FileName = '') or (Pos(':', FileName) > 0) then Exit;
-  FileName := IncludeTrailingPathDelimiter(AFolder) + FileName;
-  if not FileExists(FileName) then Exit;
+  lblMissing.Caption := TPosterService.Preview(AFolder,
+    tblCard.FieldByName('photo').AsString, imgPoster.Picture);
+  lblMissing.Visible := lblMissing.Caption <> '';
+  btnRemovePoster.Enabled := tblCard.FieldByName('photo').AsString <> '';
+end;
+
+procedure TfrmFilmCard.btnChoosePosterClick(Sender: TObject);
+var
+  Picker: TOpenPictureDialog;
+  Buffer: TMemoryStream;
+  Candidate: TPicture;
+  NewFile: string;
+begin
+  Picker := TOpenPictureDialog.Create(nil);
   try
-    imgPoster.Picture.LoadFromFile(FileName);
-    lblMissing.Visible := False;
-  except
-    on E: Exception do
-      lblMissing.Caption := 'Ошибка чтения постера';
+    Picker.Title := 'Выберите постер фильма';
+    Picker.Filter := 'Постеры (*.jpg, *.jpeg, *.png)|*.jpg;*.jpeg;*.png';
+    Picker.Options := [ofFileMustExist, ofPathMustExist, ofNoChangeDir, ofEnableSizing];
+    if not Picker.Execute then Exit;
+    Buffer := TMemoryStream.Create;
+    try
+      Candidate := TPicture.Create;
+      try
+        try
+          NewFile := TPosterService.NewName(Picker.FileName);
+          TPosterService.ReadPicture(Picker.FileName, Buffer, Candidate);
+          tblCard.FieldByName('photo').AsString := NewFile;
+          FreeAndNil(FPending);
+          FPending := Buffer;
+          Buffer := nil;
+          FPendingName := NewFile;
+          imgPoster.Picture.Assign(Candidate);
+          lblMissing.Visible := False;
+          btnRemovePoster.Enabled := True;
+        except
+          on E: Exception do
+            MessageDlg('Не удалось загрузить постер.' + sLineBreak + E.Message,
+              mtError, [mbOK], 0);
+        end;
+      finally
+        Candidate.Free;
+      end;
+    finally
+      Buffer.Free;
+    end;
+  finally
+    Picker.Free;
   end;
+end;
+
+// Изменение касается только редактируемой записи. Файл может быть общим.
+procedure TfrmFilmCard.btnRemovePosterClick(Sender: TObject);
+begin
+  tblCard.FieldByName('photo').Clear;
+  FreeAndNil(FPending);
+  FPendingName := '';
+  LoadPoster(FPhotoFolder);
 end;
 
 // Перед записью используем те же проверки TFilm, что и на учебной вкладке.
@@ -147,20 +202,34 @@ procedure TfrmFilmCard.tblCardBeforePost(DataSet: TDataSet);
 begin
   if not FCanPost then Abort;
   TFilmService.Validate(dmCinema.conCinema, DataSet);
+  if Assigned(FPending) then
+    FCreatedFile := TPosterService.Store(FPhotoFolder, FPendingName, FPending);
 end;
 
 // При ошибке оставляем форму открытой для исправления.
 procedure TfrmFilmCard.btnSaveClick(Sender: TObject);
 begin
+  FCreatedFile := '';
   FCanPost := True;
   try
     try
       tblCard.Post;
+      FCreatedFile := '';
       ModalResult := mrOk;
     except
       on E: Exception do
+      begin
+        if (FCreatedFile <> '') and (tblCard.State in [dsInsert, dsEdit]) then
+          if not System.SysUtils.DeleteFile(FCreatedFile) then
+          begin
+            ShowMessage('Не удалось убрать новую копию: ' + FCreatedFile);
+            FPendingName := TPosterService.NewName(FPendingName);
+            tblCard.FieldByName('photo').AsString := FPendingName;
+          end;
+        FCreatedFile := '';
         MessageDlg('Не удалось сохранить фильм.' + sLineBreak + E.Message,
           mtError, [mbOK], 0);
+      end;
     end;
   finally
     FCanPost := False;

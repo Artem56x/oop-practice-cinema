@@ -18,6 +18,10 @@ type
     FSortBox: TComboBox;
     FDirection: TButton;
     FKeys, FHeaders: TStringList;
+    FPhotoFolder: string;
+    FPreview: TImage;
+    FNotice: TLabel;
+    procedure DrawCinema(Sender: TObject);
     procedure BuildSortBar;
     procedure TitleClicked(Column: TColumn);
     procedure SortChanged(Sender: TObject);
@@ -40,10 +44,13 @@ type
     property OnDeleteFilm: TNotifyEvent read FDeleteFilm write FDeleteFilm;
     property OnOpenCard: TNotifyEvent read FOpenCard write FOpenCard;
     procedure ShowFilms(AHost: TWinControl; ASource: TDataSource; IsCatalog: Boolean = False);
+    procedure EnablePosters(const Folder: string);
     procedure ShowGenres(AHost: TWinControl; ASource: TDataSource);
   end;
 
 implementation
+
+uses uPosterService, System.Types;
 
 {$R *.dfm}
 
@@ -85,6 +92,70 @@ begin
   Result.OnClick := Handler;
 end;
 
+// Знак Cinema рисуется средствами VCL, без внешнего файла.
+procedure TCatalogFrame.DrawCinema(Sender: TObject);
+var
+  Logo: TPaintBox;
+  R, X, Y: Integer;
+begin
+  Logo := TPaintBox(Sender);
+  X := Logo.Width div 2;
+  Y := Logo.Height div 2;
+  R := (Logo.Height * 3) div 10;
+  with Logo.Canvas do
+  begin
+    Brush.Color := $0034231C;
+    Pen.Color := Brush.Color;
+    RoundRect(X - 2 * R, Y - R, X + 2 * R, Y + R, R div 2, R div 2);
+    Brush.Color := $00FFE38A;
+    Pen.Color := Brush.Color;
+    Polygon([Point(X - R div 3, Y - R div 2), Point(X + R div 2, Y),
+      Point(X - R div 3, Y + R div 2)]);
+  end;
+end;
+
+procedure TCatalogFrame.EnablePosters(const Folder: string);
+var
+  Panel: TPanel;
+  Logo: TPaintBox;
+  function Px(N: Integer): Integer;
+  begin
+    Result := MulDiv(N, CurrentPPI, 96);
+  end;
+begin
+  FPhotoFolder := Folder;
+  Panel := TPanel.Create(Self);
+  Panel.Parent := Self;
+  Panel.Align := alRight;
+  Panel.Width := Px(180);
+  Panel.BevelOuter := bvNone;
+  Panel.ParentBackground := False;
+  Panel.Color := clWhite;
+  Panel.Padding.Left := Px(8);
+  Panel.Padding.Right := Px(8);
+  Panel.Padding.Top := Px(4);
+  Panel.Padding.Bottom := Px(8);
+  Logo := TPaintBox.Create(Self);
+  Logo.Parent := Panel;
+  Logo.Height := Px(38);
+  Logo.Align := alTop;
+  Logo.OnPaint := DrawCinema;
+  FPreview := TImage.Create(Self);
+  FPreview.Parent := Panel;
+  FPreview.Align := alClient;
+  FPreview.Center := True;
+  FPreview.Stretch := True;
+  FPreview.Proportional := True;
+  FNotice := TLabel.Create(Self);
+  FNotice.Parent := Panel;
+  FNotice.AutoSize := False;
+  FNotice.Alignment := taCenter;
+  FNotice.Layout := tlCenter;
+  FNotice.WordWrap := True;
+  FNotice.Align := alClient;
+  FNotice.Caption := 'Выберите фильм';
+end;
+
 // При пустом списке разрешено только добавление.
 procedure TCatalogFrame.DataChanged(Sender: TObject; Field: TField);
 var
@@ -96,6 +167,19 @@ begin
   FEdit.Enabled := False;
   if FAdd.Enabled then FEdit.Enabled := not Rows.IsEmpty;
   FDelete.Enabled := FEdit.Enabled;
+  if Assigned(FPreview) then
+  begin
+    if FEdit.Enabled then
+      FNotice.Caption := TPosterService.Preview(FPhotoFolder,
+        Rows.FieldByName('photo').AsString, FPreview.Picture)
+    else
+    begin
+      FPreview.Picture.Assign(nil);
+      FNotice.Caption := 'Выберите фильм';
+    end;
+    FNotice.Visible := FNotice.Caption <> '';
+    FPreview.Visible := not FNotice.Visible;
+  end;
 end;
 
 // Вызываем команду главной формы для текущей вкладки.
