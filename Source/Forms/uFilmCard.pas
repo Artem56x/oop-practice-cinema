@@ -9,6 +9,8 @@ uses
 
 type
   TfrmFilmCard = class(TForm)
+    scrollFields: TScrollBox;
+    pnlActions: TPanel;
     tblCard: TADOTable;
     dsCard: TDataSource;
     qryGenreList: TADOQuery;
@@ -72,6 +74,12 @@ begin
   Card := TfrmFilmCard.Create(AOwner);
   try
     Card.Prepare(AID, AGenreID, AFolder);
+    // При недостатке места прокручиваются только поля карточки.
+    with Card.Monitor.WorkareaRect do
+    begin
+      if Card.Width > Right - Left then Card.Width := Right - Left;
+      if Card.Height > Bottom - Top then Card.Height := Bottom - Top;
+    end;
     try
       Result := Card.ShowModal = mrOk;
       if Result then AID := Card.tblCard.FieldByName('id').AsInteger;

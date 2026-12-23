@@ -18,6 +18,10 @@ type
     FStudyFile: string;
     FReport, FGenre: TComboBox;
     FMinimum, FStartYear, FEndYear: TEdit;
+    FPreset: array[0..4] of TButton;
+    FRun: TButton;
+    FToolbar: TPanel;
+    procedure ArrangeQueries(Sender: TObject);
     procedure ReportChanged(Sender: TObject);
     procedure ReportClick(Sender: TObject);
     procedure ReportBar(Bar: TPanel);
@@ -44,6 +48,10 @@ type
     FilmTitle, Director, ReleaseYear, Minutes: TEdit;
     Genres: TComboBox;
     Info: TLabel;
+    FLabels: array[0..4] of TLabel;
+    FCommands: array[0..3] of TButton;
+    FTable: TDBGrid;
+    procedure ArrangeStudy(Sender: TObject);
     procedure ShowRow(Sender: TObject; Field: TField);
     procedure Command(Sender: TObject);
     procedure ExecuteAction(ActionNo: Integer);
@@ -51,6 +59,41 @@ type
   public
     procedure Setup(const ProviderName, FileName: string);
   end;
+
+procedure TStudyWindow.ArrangeStudy(Sender: TObject);
+var
+  W, G, B, I, Wide, GridH: Integer;
+  function Px(N: Integer): Integer;
+  begin
+    Result := (N * CurrentPPI + 48) div 96;
+  end;
+
+  procedure Place(C: TControl; Index, X, Size: Integer);
+  begin
+    FLabels[Index].Left := X;
+    FLabels[Index].Top := Px(10);
+    C.SetBounds(X, Px(34), Size, Px(28));
+  end;
+
+begin
+  if csDestroying in ComponentState then Exit;
+  G := Px(9);
+  W := ClientWidth - 2 * G;
+  if W < Px(560) then Exit;
+  Wide := (W - 4 * G - Px(164)) div 3;
+  Place(FilmTitle, 0, G, Wide);
+  Place(Director, 1, 2 * G + Wide, Wide);
+  Place(ReleaseYear, 2, 3 * G + 2 * Wide, Px(74));
+  Place(Minutes, 3, 4 * G + 2 * Wide + Px(74), Px(90));
+  Place(Genres, 4, 5 * G + 2 * Wide + Px(164), Wide);
+  B := (W - 3 * G) div 4;
+  for I := 0 to 3 do
+    FCommands[I].SetBounds(G + I * (B + G), Px(74), B, Px(38));
+  Info.SetBounds(G, Px(118), W, Px(42));
+  GridH := ClientHeight - Px(172);
+  if GridH < Px(60) then GridH := Px(60);
+  FTable.SetBounds(G, Px(162), W, GridH);
+end;
 
 procedure TStudyWindow.Setup(const ProviderName, FileName: string);
 const
@@ -60,12 +103,18 @@ var
   Grid: TDBGrid;
   Q: TADOQuery;
   Btn: TButton;
-  I: Integer;
+  I, LabelIndex: Integer;
+  function Px(N: Integer): Integer;
+  begin
+    Result := (N * CurrentPPI + 48) div 96;
+  end;
 
   procedure LabelAt(const S: string; X: Integer);
   var L: TLabel;
   begin
     L := TLabel.Create(Self);
+    FLabels[LabelIndex] := L;
+    Inc(LabelIndex);
     L.Parent := Self;
     L.SetBounds(X, 14, 90, 22);
     L.Caption := S;
@@ -86,15 +135,23 @@ var
     Col := Grid.Columns.Add;
     Col.FieldName := Key;
     Col.Title.Caption := S;
-    Col.Width := W;
+    Col.Width := Px(W);
   end;
 
 begin
   Caption := 'Урок 1.15  |  Изменения только в study.accdb';
   Position := poScreenCenter;
-  ClientWidth := 940;
-  ClientHeight := 540;
-  BorderStyle := bsSingle;
+  BorderStyle := bsSizeable;
+  LabelIndex := 0;
+  Constraints.MinWidth := Px(736);
+  Constraints.MinHeight := Px(350);
+  ClientWidth := Px(940);
+  ClientHeight := Px(540);
+  with Monitor.WorkareaRect do
+  begin
+    if Self.Width > Right - Left then Self.Width := Right - Left;
+    if Self.Height > Bottom - Top then Self.Height := Bottom - Top;
+  end;
   DB := TADOConnection.Create(Self);
   DB.LoginPrompt := False;
   DB.ConnectionString := 'Provider=' + ProviderName + ';Data Source="' +
@@ -127,12 +184,15 @@ begin
     Btn := TButton.Create(Self);
     Btn.Parent := Self;
     Btn.SetBounds(12 + 230 * I, 84, 224, 38);
+    FCommands[I] := Btn;
     Btn.Caption := Names[I];
     Btn.Tag := I;
     Btn.OnClick := Command;
   end;
   Info := TLabel.Create(Self);
   Info.Parent := Self;
+  Info.AutoSize := False;
+  Info.WordWrap := True;
   Info.SetBounds(12, 136, 912, 24);
   Info.Caption := 'Выбери строку для правки. Для добавления замени значения в полях и нажми «Добавить через SQL».';
   Films := TADOTable.Create(Self);
@@ -157,6 +217,9 @@ begin
   Column('genre_id', 'ID жанра', 86);
   Column('is_favorite', 'Избранное', 110);
   Grid.DataSource := Source;
+  FTable := Grid;
+  OnResize := ArrangeStudy;
+  ArrangeStudy(nil);
   Source.OnDataChange := ShowRow;
   ShowRow(Source, nil);
 end;
@@ -351,6 +414,40 @@ begin
   end;
 end;
 
+procedure TQueriesTab.ArrangeQueries(Sender: TObject);
+var
+  I, W, B, G, ParamW, RunW, SelectorW, EditorH: Integer;
+  function Px(N: Integer): Integer;
+  begin
+    Result := (N * CurrentPPI + 48) div 96;
+  end;
+
+begin
+  if csDestroying in ComponentState then Exit;
+  G := Px(6);
+  W := ClientWidth - 2 * G;
+  if W < Px(570) then Exit;
+  B := (W - 4 * G) div 5;
+  FToolbar.Height := Px(96);
+  for I := 0 to 4 do
+    FPreset[I].SetBounds(G + I * (B + G), Px(6), B, Px(36));
+  RunW := B;
+  ParamW := Px(204);
+  if W > Px(930) then ParamW := Px(260);
+  SelectorW := W - RunW - ParamW - 2 * G;
+  FReport.SetBounds(G, Px(56), SelectorW, Px(28));
+  FGenre.SetBounds(FReport.Left + SelectorW + G, Px(56), ParamW, Px(28));
+  FMinimum.SetBounds(FGenre.Left, Px(56), ParamW, Px(28));
+  FStartYear.SetBounds(FGenre.Left, Px(56), (ParamW - G) div 2, Px(28));
+  FEndYear.SetBounds(FStartYear.Left + FStartYear.Width + G, Px(56),
+    (ParamW - G) div 2, Px(28));
+  FRun.SetBounds(G + W - RunW, Px(50), RunW, Px(38));
+  EditorH := ClientHeight div 5;
+  if EditorH < Px(64) then EditorH := Px(64);
+  if EditorH > Px(150) then EditorH := Px(150);
+  if FEditor.Height <> EditorH then FEditor.Height := EditorH;
+end;
+
 procedure TQueriesTab.ReportBar(Bar: TPanel);
 var
   I: Integer;
@@ -402,6 +499,7 @@ begin
   Btn.Parent := Bar;
   Btn.SetBounds(590, 50, 142, 38);
   Btn.Caption := 'Выполнить';
+  FRun := Btn;
   Btn.OnClick := ReportClick;
   FReport.ItemIndex := 0;
   FReport.OnChange := ReportChanged;
@@ -451,6 +549,7 @@ begin
   Bar.Parent := Self;
   Bar.Align := alTop;
   Bar.BevelOuter := bvNone;
+  FToolbar := Bar;
   Bar.Height := 98;
   ReportBar(Bar);
   for I := 0 to 4 do
@@ -460,6 +559,7 @@ begin
     Btn.SetBounds(6 + I * 146, 6, 142, 36);
     Btn.Caption := TQueryManager.ButtonText(I);
     Btn.Tag := I;
+    FPreset[I] := Btn;
     Btn.OnClick := PresetClick;
   end;
 
@@ -478,14 +578,14 @@ begin
     Btn := TButton.Create(Self);
     Btn.Parent := Self;
     Btn.Top := Bar.Height + FEditor.Height + 2;
-    Btn.Height := 36;
+    Btn.Height := (36 * CurrentPPI + 48) div 96;
     Btn.Caption := 'Выполнить SELECT на учебной копии (study.accdb)';
     Btn.Align := alTop;
     Btn.OnClick := StudyClick;
     Btn := TButton.Create(Self);
     Btn.Parent := Self;
-    Btn.Top := Bar.Height + FEditor.Height + 42;
-    Btn.Height := 36;
+    Btn.Top := Bar.Height + FEditor.Height + (42 * CurrentPPI + 48) div 96;
+    Btn.Height := (36 * CurrentPPI + 48) div 96;
     Btn.Caption := 'Урок 1.15  |  Изменения через SQL в study.accdb';
     Btn.Align := alTop;
     Btn.OnClick := LabClick;
@@ -502,6 +602,8 @@ begin
   FGrid.Align := alClient;
   FGrid.ReadOnly := True;
   FGrid.DataSource := FSource;
+  OnResize := ArrangeQueries;
+  ArrangeQueries(nil);
 end;
 
 procedure TQueriesTab.RunSQL(DB: TADOConnection; const SQLText: string; ReportNo: Integer);

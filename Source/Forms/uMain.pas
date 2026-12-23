@@ -56,6 +56,7 @@ type
     FGenre, FFormat, FPoster, FScore: TComboBox;
     FYearA, FYearB, FMinA, FMinB, FRateA, FRateB, FCountry, FAge: TEdit;
     FResetting: Boolean;
+    procedure ArrangePractice(Sender: TObject);
     procedure CreateOptions;
     procedure ToggleOptions(Sender: TObject);
     procedure FilterChanged(Sender: TObject);
@@ -96,13 +97,18 @@ var
   Dialog: TForm;
   Details: TMemo;
 
+  function Px(N: Integer): Integer;
+  begin
+    Result := (N * Dialog.CurrentPPI + 48) div 96;
+  end;
+
   procedure AddChoice(const CaptionText: string; X, W, Code: Integer);
   var
     B: TButton;
   begin
     B := TButton.Create(Dialog);
     B.Parent := Dialog;
-    B.SetBounds(X, 175, W, 38);
+    B.SetBounds(Px(X), Px(175), Px(W), Px(38));
     B.Caption := CaptionText;
     B.ModalResult := Code;
     B.Cancel := Code = mrCancel;
@@ -115,11 +121,11 @@ begin
     Dialog.BorderStyle := bsDialog;
     Dialog.Position := poScreenCenter;
     Dialog.Caption := 'Cinema — не удалось открыть каталог';
-    Dialog.ClientWidth := 540;
-    Dialog.ClientHeight := 226;
+    Dialog.ClientWidth := Px(540);
+    Dialog.ClientHeight := Px(226);
     Details := TMemo.Create(Dialog);
     Details.Parent := Dialog;
-    Details.SetBounds(12, 12, 516, 150);
+    Details.SetBounds(Px(12), Px(12), Px(516), Px(150));
     Details.ReadOnly := True;
     Details.ScrollBars := ssVertical;
     Details.Text := FileName + sLineBreak + sLineBreak + Reason;
@@ -190,16 +196,68 @@ begin
   end;
 end;
 
+// Пересчитываем доли от клиентской области вкладки при каждом изменении размера.
+procedure TfrmMain.ArrangePractice(Sender: TObject);
+var
+  X, Gap, W, Col, BtnW, H: Integer;
+  function Px(N: Integer): Integer;
+  begin
+    Result := (N * CurrentPPI + 48) div 96;
+  end;
+
+  procedure Pair(L: TLabel; E: TEdit; Index, Y: Integer);
+  begin
+    L.Left := X + Index * (Col + Gap);
+    L.Top := Px(Y);
+    E.SetBounds(L.Left, Px(Y + 24), Col, Px(25));
+  end;
+
+  procedure ActionButton(B: TButton; Index: Integer);
+  begin
+    B.SetBounds(X + Index * (BtnW + Gap), Px(176), BtnW, Px(38));
+  end;
+
+begin
+  if csDestroying in ComponentState then Exit;
+  X := Px(18);
+  Gap := Px(12);
+  W := tabPractice.ClientWidth - X * 2;
+  if W < Px(400) then Exit;
+  Col := (W - 2 * Gap) div 3;
+  BtnW := (W - 3 * Gap) div 4;
+  Pair(lblTitle, edtTitle, 0, 18);
+  Pair(lblDirector, edtDirector, 1, 18);
+  Pair(lblReleaseYear, edtReleaseYear, 2, 18);
+  Pair(lblDuration, edtDuration, 0, 94);
+  Pair(lblRating, edtRating, 1, 94);
+  ActionButton(btnAddFilm, 0);
+  ActionButton(btnLoadExamples, 1);
+  ActionButton(btnClear, 2);
+  ActionButton(btnAddGenre, 3);
+  lblFilms.Left := X;
+  lblFilms.Top := Px(228);
+  H := tabPractice.ClientHeight - Px(268);
+  if H < Px(54) then H := Px(54);
+  memFilms.SetBounds(X, Px(252), W, H);
+end;
+
 // При ошибке оставляем доступными учебные операции в памяти.
 procedure TfrmMain.FormCreate(Sender: TObject);
 var
   Path: string;
   Catalog: TCatalogFrame;
 begin
+  OnResize := ArrangePractice;
+  ArrangePractice(nil);
+  if Height > Monitor.WorkareaRect.Bottom - Monitor.WorkareaRect.Top then
+    Height := Monitor.WorkareaRect.Bottom - Monitor.WorkareaRect.Top;
+  if Width > Monitor.WorkareaRect.Right - Monitor.WorkareaRect.Left then
+    Width := Monitor.WorkareaRect.Right - Monitor.WorkareaRect.Left;
   try
     if not OpenCinemaDatabase(Path) then
     begin
       pages.ActivePage := tabPractice;
+      ArrangePractice(nil);
       tabFilms.TabVisible := False;
       tabGenres.TabVisible := False;
       sbDatabase.SimpleText := 'Работа в памяти. Для выбора базы запустите программу заново.';
@@ -234,6 +292,7 @@ begin
     on E: Exception do
     begin
       pages.ActivePage := tabPractice;
+      ArrangePractice(nil);
       tabFilms.TabVisible := False;
       tabGenres.TabVisible := False;
       sbDatabase.SimpleText := 'Каталог недоступен. Работа в памяти.';
@@ -465,6 +524,7 @@ end;
 // Переход между вкладками снимает отбор. Модальная карточка его сохраняет.
 procedure TfrmMain.PageChanged(Sender: TObject);
 begin
+  if pages.ActivePage = tabPractice then ArrangePractice(nil);
   if pages.ActivePage <> tabFilms then
   begin
     FMainCatalog.ResetSort;
@@ -748,6 +808,7 @@ end;
 // Модуль данных создаётся раньше формы и переживает её.
 procedure TfrmMain.FormDestroy(Sender: TObject);
 begin
+  OnResize := nil;
   if Assigned(pages) then pages.OnChange := nil;
   if Assigned(FSearchTimer) then FSearchTimer.Enabled := False;
   if Assigned(dmCinema) then
