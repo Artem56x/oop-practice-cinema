@@ -16,6 +16,7 @@ type
     FEditor: TMemo;
     FStatus: TStatusBar;
     FStudyFile: string;
+    procedure LabClick(Sender: TObject);
     procedure Build;
     procedure RunSQL(DB: TADOConnection; const SQLText: string);
     procedure PresetClick(Sender: TObject);
@@ -27,7 +28,302 @@ type
 
 implementation
 
-uses Vcl.Dialogs, System.RegularExpressions, uQueries;
+uses Vcl.Dialogs, Vcl.Forms, System.RegularExpressions, uQueries, uClasses, uFilmService;
+
+type
+  TStudyWindow = class(TForm)
+  private
+    DB: TADOConnection;
+    Films: TADOTable;
+    Source: TDataSource;
+    FilmTitle, Director, ReleaseYear, Minutes: TEdit;
+    Genres: TComboBox;
+    Info: TLabel;
+    procedure ShowRow(Sender: TObject; Field: TField);
+    procedure Command(Sender: TObject);
+    procedure ExecuteAction(ActionNo: Integer);
+    function ConfirmGroup(GenreID: Integer): Integer;
+  public
+    procedure Setup(const ProviderName, FileName: string);
+  end;
+
+procedure TStudyWindow.Setup(const ProviderName, FileName: string);
+const
+  Names: array[0..3] of string = ('Добавить через SQL', 'Изменить через SQL',
+    'Удалить через SQL', 'Жанр в избранное…');
+var
+  Grid: TDBGrid;
+  Q: TADOQuery;
+  Btn: TButton;
+  I: Integer;
+
+  procedure LabelAt(const S: string; X: Integer);
+  var L: TLabel;
+  begin
+    L := TLabel.Create(Self);
+    L.Parent := Self;
+    L.SetBounds(X, 14, 90, 22);
+    L.Caption := S;
+  end;
+
+  function Input(const S: string; X, W, MaxLen: Integer): TEdit;
+  begin
+    LabelAt(S, X);
+    Result := TEdit.Create(Self);
+    Result.Parent := Self;
+    Result.SetBounds(X, 40, W, 28);
+    Result.MaxLength := MaxLen;
+  end;
+
+  procedure Column(const Key, S: string; W: Integer);
+  var Col: TColumn;
+  begin
+    Col := Grid.Columns.Add;
+    Col.FieldName := Key;
+    Col.Title.Caption := S;
+    Col.Width := W;
+  end;
+
+begin
+  Caption := 'Урок 1.15  |  Изменения только в study.accdb';
+  Position := poScreenCenter;
+  ClientWidth := 940;
+  ClientHeight := 540;
+  BorderStyle := bsSingle;
+  DB := TADOConnection.Create(Self);
+  DB.LoginPrompt := False;
+  DB.ConnectionString := 'Provider=' + ProviderName + ';Data Source="' +
+    FileName + '";Persist Security Info=False;';
+  DB.Open;
+  FilmTitle := Input('Название', 12, 258, 150);
+  Director := Input('Режиссёр', 280, 224, 120);
+  ReleaseYear := Input('Год', 514, 78, 4);
+  Minutes := Input('Минуты', 602, 86, 9);
+  LabelAt('Жанр', 698);
+  Genres := TComboBox.Create(Self);
+  Genres.Parent := Self;
+  Genres.SetBounds(698, 40, 230, 28);
+  Genres.Style := csDropDownList;
+  Q := TADOQuery.Create(nil);
+  try
+    Q.Connection := DB;
+    Q.SQL.Text := 'SELECT [id], [genre_name] FROM [Genres] ORDER BY [genre_name]';
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Genres.Items.AddObject(Q.Fields[1].AsString, TObject(NativeInt(Q.Fields[0].AsInteger)));
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+  for I := 0 to 3 do
+  begin
+    Btn := TButton.Create(Self);
+    Btn.Parent := Self;
+    Btn.SetBounds(12 + 230 * I, 84, 224, 38);
+    Btn.Caption := Names[I];
+    Btn.Tag := I;
+    Btn.OnClick := Command;
+  end;
+  Info := TLabel.Create(Self);
+  Info.Parent := Self;
+  Info.SetBounds(12, 136, 912, 24);
+  Info.Caption := 'Выбери строку для правки. Для добавления замени значения в полях и нажми «Добавить через SQL».';
+  Films := TADOTable.Create(Self);
+  Films.Connection := DB;
+  Films.TableName := 'Films';
+  Films.CursorLocation := clUseClient;
+  Films.CursorType := ctStatic;
+  Films.LockType := ltReadOnly;
+  Films.Open;
+  Source := TDataSource.Create(Self);
+  Source.AutoEdit := False;
+  Source.DataSet := Films;
+  Grid := TDBGrid.Create(Self);
+  Grid.Parent := Self;
+  Grid.SetBounds(12, 170, 916, 354);
+  Grid.ReadOnly := True;
+  Column('id', 'ID', 46);
+  Column('title', 'Название', 272);
+  Column('director', 'Режиссёр', 220);
+  Column('release_year', 'Год', 62);
+  Column('duration_min', 'Мин.', 64);
+  Column('genre_id', 'ID жанра', 86);
+  Column('is_favorite', 'Избранное', 110);
+  Grid.DataSource := Source;
+  Source.OnDataChange := ShowRow;
+  ShowRow(Source, nil);
+end;
+
+procedure TStudyWindow.ShowRow(Sender: TObject; Field: TField);
+begin
+  if csDestroying in ComponentState then Exit;
+  if not Films.Active then Exit;
+  if Films.IsEmpty then
+  begin
+    FilmTitle.Clear;
+    Director.Clear;
+    ReleaseYear.Clear;
+    Minutes.Clear;
+    Genres.ItemIndex := -1;
+    Exit;
+  end;
+  FilmTitle.Text := Films.FieldByName('title').AsString;
+  Director.Text := Films.FieldByName('director').AsString;
+  ReleaseYear.Text := Films.FieldByName('release_year').AsString;
+  Minutes.Text := Films.FieldByName('duration_min').AsString;
+  Genres.ItemIndex := Genres.Items.IndexOfObject(
+    TObject(NativeInt(Films.FieldByName('genre_id').AsInteger)));
+end;
+
+// Предварительный SELECT и групповой UPDATE используют одно условие.
+function TStudyWindow.ConfirmGroup(GenreID: Integer): Integer;
+var
+  Q: TADOQuery;
+  Lines: TStringList;
+begin
+  Result := 0;
+  Q := TADOQuery.Create(nil);
+  try
+    Q.Connection := DB;
+    Q.SQL.Text := StudyPreview;
+    Q.Parameters.ParamByName('pGenre').Value := GenreID;
+    Q.Open;
+    Lines := TStringList.Create;
+    try
+      while not Q.Eof do
+      begin
+        Lines.Add(Q.Fields[0].AsString + '  ' + Q.Fields[1].AsString);
+        Q.Next;
+      end;
+      if Lines.Count = 0 then
+        ShowMessage('Нет фильмов этого жанра, которые можно добавить в избранное.')
+      else if MessageDlg(Format('Добавить в избранное в study.accdb? Жанр «%s», строк: %d',
+        [Genres.Text, Lines.Count]) + sLineBreak + Lines.Text,
+        mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes then
+        Result := Lines.Count;
+    finally
+      Lines.Free;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TStudyWindow.ExecuteAction(ActionNo: Integer);
+var
+  Q: TADOQuery;
+  Model: TFilm;
+  ID, Y, M, GenreID, Expected, Changed: Integer;
+  TitleValue, DirectorValue, Verb: string;
+begin
+  Expected := 1;
+  ID := 0;
+  GenreID := 0;
+  if ActionNo in [1, 2] then
+  begin
+    if Films.IsEmpty then raise Exception.Create('Сначала выбери фильм.');
+    ID := Films.FieldByName('id').AsInteger;
+    if ActionNo = 1 then Verb := 'Изменить' else Verb := 'Удалить';
+    if MessageDlg(Format('%s фильм №%d «%s» в study.accdb?',
+      [Verb, ID, Films.FieldByName('title').AsString]),
+      mtConfirmation, [mbYes, mbNo], 0, mbNo) <> mrYes then Exit;
+  end;
+  if ActionNo <> 2 then
+  begin
+    if Genres.ItemIndex < 0 then raise Exception.Create('Выбери жанр.');
+    GenreID := Integer(NativeInt(Genres.Items.Objects[Genres.ItemIndex]));
+  end;
+  if ActionNo = 3 then
+  begin
+    Expected := ConfirmGroup(GenreID);
+    if Expected = 0 then Exit;
+  end;
+  Q := TADOQuery.Create(nil);
+  try
+    Q.Connection := DB;
+    Q.SQL.Text := StudyCommands[ActionNo];
+    if ActionNo in [0, 1] then
+    begin
+      if not TryStrToInt(Trim(ReleaseYear.Text), Y) then raise Exception.Create('Проверь год.');
+      if not TryStrToInt(Trim(Minutes.Text), M) then raise Exception.Create('Проверь длительность.');
+      Model := TFilm.Create(Trim(FilmTitle.Text), Trim(Director.Text), Y, M);
+      try
+        TitleValue := Model.Title;
+        DirectorValue := Model.Director;
+      finally
+        Model.Free;
+      end;
+      if TFilmService.FindID(DB, TitleValue, DirectorValue, Y, ID) <> 0 then
+        raise Exception.Create('Такой фильм уже есть в учебной базе.');
+      Q.Parameters.ParamByName('pTitle').Value := TitleValue;
+      Q.Parameters.ParamByName('pDirector').Value := DirectorValue;
+      Q.Parameters.ParamByName('pYear').Value := Y;
+      Q.Parameters.ParamByName('pMinutes').Value := M;
+    end;
+    if ActionNo <> 2 then Q.Parameters.ParamByName('pGenre').Value := GenreID;
+    if ActionNo in [1, 2] then Q.Parameters.ParamByName('pID').Value := ID;
+    DB.BeginTrans;
+    try
+      Changed := Q.ExecSQL;
+      if Changed <> Expected then
+        raise Exception.CreateFmt('Ожидалось %d строк, получено %d. Операция отменена.',
+          [Expected, Changed]);
+      DB.CommitTrans;
+    except
+      if DB.InTransaction then DB.RollbackTrans;
+      raise;
+    end;
+    Info.Caption := Format('study.accdb  |  Ожидалось: %d  |  RowsAffected: %d', [Expected, Changed]);
+    try
+      Films.Requery;
+      if ActionNo = 0 then ID := TFilmService.FindID(DB, TitleValue, DirectorValue, Y, 0);
+      if ActionNo in [0, 1] then Films.Locate('id', ID, []);
+      ShowRow(Source, nil);
+    except
+      on E: Exception do
+        ShowMessage('Изменения уже сохранены. Открой окно заново. ' + E.Message);
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TStudyWindow.Command(Sender: TObject);
+begin
+  try
+    ExecuteAction(Integer(TButton(Sender).Tag));
+  except
+    on E: Exception do ShowMessage(E.Message);
+  end;
+end;
+
+procedure TQueriesTab.LabClick(Sender: TObject);
+var
+  Win: TStudyWindow;
+begin
+  try
+    if not FileExists(FStudyFile) then raise Exception.Create('Нет файла ' + FStudyFile);
+    if FQuery.Connection = FStudyDB then
+    begin
+      FQuery.Close;
+      FStatus.SimpleText := 'После изменений выполни учебный SELECT повторно.';
+      FStatus.Hint := FStatus.SimpleText;
+    end;
+    FStudyDB.Close;
+    Win := TStudyWindow.CreateNew(Self);
+    try
+      Win.Setup(FMainDB.Provider, FStudyFile);
+      Win.ShowModal;
+    finally
+      Win.Free;
+    end;
+  except
+    on E: Exception do ShowMessage(E.Message);
+  end;
+end;
+
 
 class procedure TQueriesTab.Attach(Pages: TPageControl; DB: TADOConnection;
   const DBPath: string);
@@ -101,6 +397,13 @@ begin
     Btn.Caption := 'Выполнить SELECT на учебной копии (study.accdb)';
     Btn.Align := alTop;
     Btn.OnClick := StudyClick;
+    Btn := TButton.Create(Self);
+    Btn.Parent := Self;
+    Btn.Top := Bar.Height + FEditor.Height + 42;
+    Btn.Height := 36;
+    Btn.Caption := 'Урок 1.15  |  Изменения через SQL в study.accdb';
+    Btn.Align := alTop;
+    Btn.OnClick := LabClick;
   end;
 
   FStatus := TStatusBar.Create(Self);

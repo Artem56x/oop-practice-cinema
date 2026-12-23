@@ -2,6 +2,15 @@
 
 interface
 
+const
+  StudyCondition = ' WHERE [genre_id]=:pGenre AND [is_favorite]=False';
+  StudyPreview = 'SELECT [id], [title] FROM [Films]' + StudyCondition + ' ORDER BY [id]';
+  StudyCommands: array[0..3] of string = (
+    'INSERT INTO [Films] ([title],[director],[release_year],[duration_min],[genre_id],[created_at],[is_favorite]) VALUES (:pTitle,:pDirector,:pYear,:pMinutes,:pGenre,Now(),False)',
+    'UPDATE [Films] SET [title]=:pTitle,[director]=:pDirector,[release_year]=:pYear,[duration_min]=:pMinutes,[genre_id]=:pGenre WHERE [id]=:pID',
+    'DELETE FROM [Films] WHERE [id]=:pID',
+    'UPDATE [Films] SET [is_favorite]=True' + StudyCondition);
+
 type
   TQueryManager = class
   public
