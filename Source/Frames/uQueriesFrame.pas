@@ -16,9 +16,14 @@ type
     FEditor: TMemo;
     FStatus: TStatusBar;
     FStudyFile: string;
+    FReport, FGenre: TComboBox;
+    FMinimum, FStartYear, FEndYear: TEdit;
+    procedure ReportChanged(Sender: TObject);
+    procedure ReportClick(Sender: TObject);
+    procedure ReportBar(Bar: TPanel);
     procedure LabClick(Sender: TObject);
     procedure Build;
-    procedure RunSQL(DB: TADOConnection; const SQLText: string);
+    procedure RunSQL(DB: TADOConnection; const SQLText: string; ReportNo: Integer = 0);
     procedure PresetClick(Sender: TObject);
     procedure StudyClick(Sender: TObject);
   public
@@ -346,6 +351,85 @@ begin
   end;
 end;
 
+procedure TQueriesTab.ReportBar(Bar: TPanel);
+var
+  I: Integer;
+  Btn: TButton;
+  List: TADOQuery;
+
+  function Box(X, W: Integer): TComboBox;
+  begin
+    Result := TComboBox.Create(Bar);
+    Result.Parent := Bar;
+    Result.Style := csDropDownList;
+    Result.SetBounds(X, 56, W, 30);
+  end;
+
+  function Input(X: Integer; const Initial, Help: string): TEdit;
+  begin
+    Result := TEdit.Create(Bar);
+    Result.Parent := Bar;
+    Result.SetBounds(X, 56, 94, 30);
+    Result.Text := Initial;
+    Result.TextHint := Help;
+    Result.Hint := Help;
+    Result.ShowHint := True;
+  end;
+
+begin
+  FReport := Box(6, 352);
+  for I := Low(ReportNames) to High(ReportNames) do FReport.Items.Add(ReportNames[I]);
+  FGenre := Box(366, 194);
+  List := TADOQuery.Create(nil);
+  try
+    List.Connection := FMainDB;
+    List.SQL.Text := 'SELECT [genre_name] FROM [Genres] ORDER BY [genre_name]';
+    List.Open;
+    while not List.Eof do
+    begin
+      FGenre.Items.Add(List.Fields[0].AsString);
+      List.Next;
+    end;
+  finally
+    List.Free;
+  end;
+  FGenre.ItemIndex := FGenre.Items.IndexOf('Боевик');
+  if (FGenre.ItemIndex < 0) and (FGenre.Items.Count > 0) then FGenre.ItemIndex := 0;
+  FMinimum := Input(366, '8', 'Рейтинг от');
+  FStartYear := Input(366, '2025', 'С года');
+  FEndYear := Input(466, '2026', 'По год');
+  Btn := TButton.Create(Bar);
+  Btn.Parent := Bar;
+  Btn.SetBounds(590, 50, 142, 38);
+  Btn.Caption := 'Выполнить';
+  Btn.OnClick := ReportClick;
+  FReport.ItemIndex := 0;
+  FReport.OnChange := ReportChanged;
+  ReportChanged(nil);
+end;
+
+procedure TQueriesTab.ReportChanged(Sender: TObject);
+begin
+  FGenre.Visible := FReport.ItemIndex = 1;
+  FMinimum.Visible := FReport.ItemIndex = 2;
+  FStartYear.Visible := FReport.ItemIndex = 3;
+  FEndYear.Visible := FStartYear.Visible;
+end;
+
+procedure TQueriesTab.ReportClick(Sender: TObject);
+begin
+  try
+    RunSQL(FMainDB, '', FReport.ItemIndex + 1);
+  except
+    on E: Exception do
+    begin
+      FStatus.SimpleText := 'Запрос не выполнен. ' + E.Message;
+      FStatus.Hint := FStatus.SimpleText;
+      ShowMessage(E.Message);
+    end;
+  end;
+end;
+
 procedure TQueriesTab.Build;
 var
   Bar: TPanel;
@@ -367,7 +451,8 @@ begin
   Bar.Parent := Self;
   Bar.Align := alTop;
   Bar.BevelOuter := bvNone;
-  Bar.Height := 48;
+  Bar.Height := 98;
+  ReportBar(Bar);
   for I := 0 to 4 do
   begin
     Btn := TButton.Create(Bar);
@@ -381,7 +466,7 @@ begin
   FEditor := TMemo.Create(Self);
   FEditor.Parent := Self;
   FEditor.Top := Bar.Height + 1;
-  FEditor.Height := 148;
+  FEditor.Height := 116;
   FEditor.Align := alTop;
   FEditor.Font.Name := 'Consolas';
   FEditor.ScrollBars := ssBoth;
@@ -419,7 +504,7 @@ begin
   FGrid.DataSource := FSource;
 end;
 
-procedure TQueriesTab.RunSQL(DB: TADOConnection; const SQLText: string);
+procedure TQueriesTab.RunSQL(DB: TADOConnection; const SQLText: string; ReportNo: Integer);
 var
   I: Integer;
   Origin, Line: string;
@@ -428,17 +513,31 @@ begin
   if DB = FMainDB then Origin := 'Каталог' else Origin := 'Учебная копия';
   FQuery.Close;
   FQuery.Connection := DB;
-  FQuery.SQL.Text := SQLText;
+  if ReportNo > 0 then
+  begin
+    Line := TQueryManager.PrepareReport(FQuery, ReportNo, FGenre.Text,
+      FMinimum.Text, FStartYear.Text, FEndYear.Text);
+    FEditor.Text := Line;
+  end
+  else
+  begin
+    FQuery.ParamCheck := False;
+    FQuery.Parameters.Clear;
+    FQuery.SQL.Text := SQLText;
+    Line := SQLText;
+  end;
   FQuery.Open;
   for I := 0 to FQuery.FieldCount - 1 do
   begin
     Field := FQuery.Fields[I];
     if Field.DisplayWidth > 40 then Field.DisplayWidth := 40;
     if Field.DisplayWidth < 10 then Field.DisplayWidth := 10;
-    if SameText(Field.FieldName, 'Рейтинг') and (Field is TNumericField) then
+    if (SameText(Field.FieldName, 'Рейтинг') or
+        SameText(Field.FieldName, 'Средний рейтинг') or
+        SameText(Field.FieldName, 'Среднее минут')) and (Field is TNumericField) then
       TNumericField(Field).DisplayFormat := '0.0';
   end;
-  Line := StringReplace(SQLText, #13, ' ', [rfReplaceAll]);
+  Line := StringReplace(Line, #13, ' ', [rfReplaceAll]);
   Line := StringReplace(Line, #10, ' ', [rfReplaceAll]);
   FStatus.SimpleText := Format('%s | Строк: %d | %s', [Origin, FQuery.RecordCount, Line]);
   FStatus.Hint := FStatus.SimpleText;
