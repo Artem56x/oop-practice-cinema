@@ -1,7 +1,9 @@
-program Practice;
+﻿program Practice;
 
 uses
   Vcl.Forms,
+  uQueries in 'Source\Data\uQueries.pas',
+  uQueriesFrame in 'Source\Frames\uQueriesFrame.pas',
   uData in 'Source\Data\uData.pas' {dmCinema: TDataModule},
   uCatalogFrame in 'Source\Frames\uCatalogFrame.pas' {CatalogFrame: TFrame},
   uFilmService in 'Source\Services\uFilmService.pas',

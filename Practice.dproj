@@ -123,6 +123,8 @@
         <DelphiCompile Include="$(MainSource)">
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
+        <DCCReference Include="Source\Data\uQueries.pas"/>
+        <DCCReference Include="Source\Frames\uQueriesFrame.pas"/>
         <DCCReference Include="Source\Data\uData.pas">
             <Form>dmCinema</Form>
             <FormType>dfm</FormType>
