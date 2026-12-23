@@ -50,30 +50,31 @@ type
   private
     FCanPost: Boolean;
     procedure LoadPoster(const AFolder: string);
-    procedure Prepare(AID: Integer; const AFolder: string);
+    procedure Prepare(AID, AGenreID: Integer; const AFolder: string);
   public
-    class function EditFilm(AOwner: TComponent; AID: Integer;
+    class function EditFilm(AOwner: TComponent; var AID: Integer; AGenreID: Integer;
       const AFolder: string): Boolean;
   end;
 
 implementation
 
 uses
-  uData, uClasses;
+  uData, uFilmService;
 
 {$R *.dfm}
 
 // Карточка существует только до закрытия диалога. Крестик тоже отменяет правку.
-class function TfrmFilmCard.EditFilm(AOwner: TComponent; AID: Integer;
+class function TfrmFilmCard.EditFilm(AOwner: TComponent; var AID: Integer; AGenreID: Integer;
   const AFolder: string): Boolean;
 var
   Card: TfrmFilmCard;
 begin
   Card := TfrmFilmCard.Create(AOwner);
   try
-    Card.Prepare(AID, AFolder);
+    Card.Prepare(AID, AGenreID, AFolder);
     try
       Result := Card.ShowModal = mrOk;
+      if Result then AID := Card.tblCard.FieldByName('id').AsInteger;
     finally
       if Card.tblCard.State in [dsEdit, dsInsert] then
         Card.tblCard.Cancel;
@@ -84,7 +85,7 @@ begin
 end;
 
 // Список жанров карточки не связан с выбранным жанром главного окна.
-procedure TfrmFilmCard.Prepare(AID: Integer; const AFolder: string);
+procedure TfrmFilmCard.Prepare(AID, AGenreID: Integer; const AFolder: string);
 begin
   qryGenreList.Connection := dmCinema.conCinema;
   qryGenreList.SQL.Text := 'SELECT [id], [genre_name] FROM [Genres] ORDER BY [genre_name]';
@@ -96,6 +97,17 @@ begin
   begin
     DisplayFormat := '0.0';
     EditFormat := '0.0';
+  end;
+  if AID = 0 then
+  begin
+    Caption := 'Новый фильм';
+    tblCard.Append;
+    tblCard.FieldByName('created_at').AsDateTime := Now;
+    tblCard.FieldByName('is_favorite').AsBoolean := False;
+    tblCard.FieldByName('rating').Clear;
+    if AGenreID > 0 then tblCard.FieldByName('genre_id').AsInteger := AGenreID
+    else tblCard.FieldByName('genre_id').Clear;
+    Exit;
   end;
   if not tblCard.Locate('id', AID, []) then
     raise Exception.Create('Фильм не найден. Обновите каталог.');
@@ -124,28 +136,9 @@ end;
 
 // Перед записью используем те же проверки TFilm, что и на учебной вкладке.
 procedure TfrmFilmCard.tblCardBeforePost(DataSet: TDataSet);
-var
-  Film: TFilm;
-  Kind: string;
 begin
   if not FCanPost then Abort;
-  if DataSet.FieldByName('genre_id').IsNull then
-    raise ECatalogValidation.Create('Выберите жанр.');
-  Kind := DataSet.FieldByName('film_format').AsString;
-  if (Kind <> '') and (Kind <> '2D') and (Kind <> '3D') then
-    raise ECatalogValidation.Create('Выберите 2D или 3D.');
-  Film := TFilm.Create(DataSet.FieldByName('title').AsString,
-    DataSet.FieldByName('director').AsString,
-    DataSet.FieldByName('release_year').AsInteger,
-    DataSet.FieldByName('duration_min').AsInteger);
-  try
-    if not DataSet.FieldByName('rating').IsNull then
-      Film.Rating := DataSet.FieldByName('rating').AsFloat;
-    DataSet.FieldByName('title').AsString := Film.Title;
-    DataSet.FieldByName('director').AsString := Film.Director;
-  finally
-    Film.Free;
-  end;
+  TFilmService.Validate(dmCinema.conCinema, DataSet);
 end;
 
 // При ошибке оставляем форму открытой для исправления.

@@ -3,7 +3,7 @@
 interface
 
 uses
-  System.SysUtils;
+  System.SysUtils, Data.DB;
 
 type
   // Ошибка значения, которое пользователь может исправить.
@@ -44,6 +44,7 @@ type
     property HasRating: Boolean read FHasRating;
 
     procedure ClearRating;
+    procedure SaveTo(DS: TDataSet);
     function GetInfo: string; override;
   end;
 
@@ -154,6 +155,17 @@ procedure TFilm.ClearRating;
 begin
   FHasRating := False;
   FRating := 0;
+end;
+
+// Записываем поля модели в буфер. Решение о Post принимает карточка.
+procedure TFilm.SaveTo(DS: TDataSet);
+begin
+  DS.FieldByName('title').AsString := Title;
+  DS.FieldByName('director').AsString := Director;
+  DS.FieldByName('release_year').AsInteger := ReleaseYear;
+  DS.FieldByName('duration_min').AsInteger := DurationMin;
+  if HasRating then DS.FieldByName('rating').AsFloat := Rating
+  else DS.FieldByName('rating').Clear;
 end;
 
 // Формирует описание фильма для списка.
