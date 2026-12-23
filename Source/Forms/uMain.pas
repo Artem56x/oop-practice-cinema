@@ -90,6 +90,106 @@ uses
 
 {$R *.dfm}
 
+// Выбор источника данных до создания каталога.
+function ConnectionChoice(const FileName, Reason: string): Integer;
+var
+  Dialog: TForm;
+  Details: TMemo;
+
+  procedure AddChoice(const CaptionText: string; X, W, Code: Integer);
+  var
+    B: TButton;
+  begin
+    B := TButton.Create(Dialog);
+    B.Parent := Dialog;
+    B.SetBounds(X, 175, W, 38);
+    B.Caption := CaptionText;
+    B.ModalResult := Code;
+    B.Cancel := Code = mrCancel;
+    B.Default := Code = mrRetry;
+  end;
+
+begin
+  Dialog := TForm.CreateNew(nil);
+  try
+    Dialog.BorderStyle := bsDialog;
+    Dialog.Position := poScreenCenter;
+    Dialog.Caption := 'Cinema — не удалось открыть каталог';
+    Dialog.ClientWidth := 540;
+    Dialog.ClientHeight := 226;
+    Details := TMemo.Create(Dialog);
+    Details.Parent := Dialog;
+    Details.SetBounds(12, 12, 516, 150);
+    Details.ReadOnly := True;
+    Details.ScrollBars := ssVertical;
+    Details.Text := FileName + sLineBreak + sLineBreak + Reason;
+    AddChoice('Повторить', 12, 132, mrRetry);
+    AddChoice('Выбрать базу…', 152, 156, mrYes);
+    AddChoice('Работать в памяти', 316, 212, mrCancel);
+    Result := Dialog.ShowModal;
+  finally
+    Dialog.Free;
+  end;
+end;
+
+function OpenCinemaDatabase(out FileName: string): Boolean;
+var
+  Picker: TOpenDialog;
+  Selected: Boolean;
+  Reason: string;
+begin
+  Result := False;
+  Selected := False;
+  try
+    FileName := dmCinema.StartupPath;
+  except
+    on E: Exception do
+    begin
+      ShowMessage('Не удалось прочитать настройки. Проверю стандартный путь.' +
+        sLineBreak + E.Message);
+      FileName := dmCinema.DefaultPath;
+    end;
+  end;
+  Picker := TOpenDialog.Create(nil);
+  try
+    Picker.Title := 'Выберите основную базу Cinema';
+    Picker.Filter := 'Microsoft Access (*.accdb)|*.accdb';
+    Picker.Options := [ofFileMustExist, ofPathMustExist, ofNoChangeDir, ofEnableSizing];
+    Picker.InitialDir := ExtractFileDir(dmCinema.DefaultPath);
+    repeat
+      try
+        dmCinema.Connect(FileName);
+        Break;
+      except
+        on E: Exception do Reason := E.Message;
+      end;
+      case ConnectionChoice(FileName, Reason) of
+        mrRetry: Continue;
+        mrYes:
+          begin
+            if not Picker.Execute then Exit;
+            FileName := ExpandFileName(Picker.FileName);
+            Selected := True;
+          end;
+      else
+        Exit;
+      end;
+    until False;
+    Result := True;
+    if Selected then
+    begin
+      try
+        dmCinema.SavePath(FileName);
+      except
+        on E: Exception do
+          ShowMessage('База открыта, но путь не сохранён.' + sLineBreak + E.Message);
+      end;
+    end;
+  finally
+    Picker.Free;
+  end;
+end;
+
 // При ошибке оставляем доступными учебные операции в памяти.
 procedure TfrmMain.FormCreate(Sender: TObject);
 var
@@ -97,10 +197,19 @@ var
   Catalog: TCatalogFrame;
 begin
   try
-    Path := dmCinema.Connect;
+    if not OpenCinemaDatabase(Path) then
+    begin
+      pages.ActivePage := tabPractice;
+      tabFilms.TabVisible := False;
+      tabGenres.TabVisible := False;
+      sbDatabase.SimpleText := 'Работа в памяти. Для выбора базы запустите программу заново.';
+      Exit;
+    end;
     FDatabasePath := Path;
-    dmCinema.OpenCatalog;
-    FPhotoFolder := ExtractFileDir(ExtractFileDir(Path)) + '\Photo';
+    FPhotoFolder := ExtractFileDir(Path);
+    if SameText(ExtractFileName(FPhotoFolder), 'DB') then
+      FPhotoFolder := ExtractFileDir(FPhotoFolder);
+    FPhotoFolder := IncludeTrailingPathDelimiter(FPhotoFolder) + 'Photo';
     Catalog := TCatalogFrame.Create(tabFilms);
     Catalog.OnOpenCard := OpenCard;
     Catalog.OnAddFilm := AddCatalogFilm;

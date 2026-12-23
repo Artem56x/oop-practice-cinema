@@ -152,7 +152,7 @@ begin
       'ORDER BY G.[genre_name], F.[title], F.[id]';
     3: Result := 'SELECT [title] AS [Фильм], [rating] AS [Рейтинг]' + sLineBreak +
       'FROM [Films]' + sLineBreak +
-      'WHERE [rating] > 0' + sLineBreak +
+      'WHERE [rating] IS NOT NULL' + sLineBreak +
       'ORDER BY [rating] DESC, [title], [id]';
     4: Result := 'SELECT G.[genre_name] AS [Жанр], COUNT(F.[id]) AS [Фильмов]' + sLineBreak +
       'FROM [Genres] AS G LEFT JOIN [Films] AS F ON G.[id] = F.[genre_id]' + sLineBreak +

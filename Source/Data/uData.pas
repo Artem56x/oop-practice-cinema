@@ -31,9 +31,15 @@ type
     procedure PrepareQuery;
     procedure CalcFilmFields(DataSet: TDataSet);
     procedure GenreText(Sender: TField; var Text: string; DisplayText: Boolean);
-    function DatabasePath: string;
+    function ProjectRoot: string;
+    function SettingsFile: string;
+    procedure OpenFile(const FileName: string);
+    procedure CheckSchema;
   public
-    function Connect: string;
+    function StartupPath: string;
+    function DefaultPath: string;
+    procedure SavePath(const FileName: string);
+    procedure Connect(const FileName: string);
     procedure ShowAllFilms;
     procedure GenreChoices(Items: TStrings);
     procedure FilterFilms(const AField, AText: string; const F: TFilmFilter);
@@ -46,11 +52,13 @@ var
 
 implementation
 
+uses System.IniFiles;
+
 {$R *.dfm}
 
 // Для сборок Delphi поднимаемся из Win32/Win64 и Debug/Release к корню.
 // При запуске из отдельной папки ищем DB рядом с EXE.
-function TdmCinema.DatabasePath: string;
+function TdmCinema.ProjectRoot: string;
 var
   Folder, Config, Platform: string;
 begin
@@ -60,28 +68,76 @@ begin
   if (SameText(Config, 'Debug') or SameText(Config, 'Release')) and
      (SameText(Platform, 'Win32') or SameText(Platform, 'Win64')) then
     Folder := ExtractFileDir(ExtractFileDir(Folder));
-  Result := IncludeTrailingPathDelimiter(Folder) + 'DB\base.accdb';
+  Result := IncludeTrailingPathDelimiter(Folder);
 end;
 
-// Открываем существующую базу. При ошибке передаём детали форме.
-function TdmCinema.Connect: string;
+function TdmCinema.DefaultPath: string;
+begin
+  Result := ProjectRoot + 'DB\base.accdb';
+end;
+
+function TdmCinema.SettingsFile: string;
+begin
+  Result := ProjectRoot + 'Config\settings.ini';
+end;
+
+function TdmCinema.StartupPath: string;
+var
+  Ini: TMemIniFile;
+  S: string;
+begin
+  Result := DefaultPath;
+  if not FileExists(SettingsFile) then Exit;
+  Ini := TMemIniFile.Create(SettingsFile, TEncoding.UTF8);
+  try
+    S := Trim(Ini.ReadString('Database', 'Path', ''));
+    if S = '' then Exit;
+    if ExtractFileDrive(S) = '' then S := ProjectRoot + S;
+    Result := ExpandFileName(S);
+  finally
+    Ini.Free;
+  end;
+end;
+
+// Внутри проекта сохраняем относительный путь. Остальные разделы INI сохраняются.
+procedure TdmCinema.SavePath(const FileName: string);
+var
+  Ini: TMemIniFile;
+  S, Root: string;
+begin
+  Root := ProjectRoot;
+  S := ExpandFileName(FileName);
+  if SameText(Copy(S, 1, Length(Root)), Root) then Delete(S, 1, Length(Root));
+  if not ForceDirectories(ExtractFileDir(SettingsFile)) then
+    raise Exception.Create('Не удалось создать папку Config.');
+  Ini := TMemIniFile.Create(SettingsFile, TEncoding.UTF8);
+  try
+    Ini.WriteString('Database', 'Path', S);
+    Ini.UpdateFile;
+  finally
+    Ini.Free;
+  end;
+end;
+
+procedure TdmCinema.OpenFile(const FileName: string);
 const
   Providers: array[0..1] of string =
     ('Microsoft.ACE.OLEDB.12.0', 'Microsoft.ACE.OLEDB.16.0');
 var
   ProviderName, Errors: string;
 begin
-  Result := DatabasePath;
-  if not FileExists(Result) then
-    raise Exception.Create('Файл базы данных не найден.' + sLineBreak + Result);
-  if conCinema.Connected then
-    Exit;
+  if SameText(ExtractFileName(FileName), 'study.accdb') then
+    raise Exception.Create('study.accdb предназначена для учебных запросов. Выберите основную базу.');
+  if not SameText(ExtractFileExt(FileName), '.accdb') then
+    raise Exception.Create('Выберите файл Access с расширением .accdb.');
+  if not FileExists(FileName) then
+    raise Exception.Create('Файл базы данных не найден.' + sLineBreak + FileName);
   Errors := '';
   for ProviderName in Providers do
   begin
     try
       conCinema.ConnectionString := 'Provider=' + ProviderName +
-        ';Data Source="' + Result + '";Persist Security Info=False;';
+        ';Data Source="' + FileName + '";Persist Security Info=False;';
       conCinema.Open;
       Exit;
     except
@@ -90,7 +146,42 @@ begin
     end;
   end;
   raise Exception.CreateFmt('Не удалось открыть базу данных (Win%d).%s%s%s',
-    [SizeOf(Pointer) * 8, sLineBreak, Result, Errors]);
+    [SizeOf(Pointer) * 8, sLineBreak, FileName, Errors]);
+end;
+
+// Таблицы открываются только для чтения, проверка не меняет содержимое.
+procedure TdmCinema.CheckSchema;
+
+  procedure RequireFields(Table: TADOTable; const Names: array of string);
+  var
+    I: Integer;
+  begin
+    Table.Open;
+    for I := Low(Names) to High(Names) do
+      if Table.FindField(Names[I]) = nil then
+        raise Exception.CreateFmt('Отсутствует поле %s.%s.', [Table.TableName, Names[I]]);
+  end;
+
+begin
+  RequireFields(tblGenres, ['id', 'genre_name']);
+  RequireFields(tblFilms, ['id', 'title', 'director', 'release_year',
+    'duration_min', 'rating', 'photo', 'genre_id', 'film_description',
+    'country', 'age_category', 'film_format', 'created_at', 'is_favorite']);
+end;
+
+// Повторные попытки выполняются до создания фреймов и обработчиков.
+procedure TdmCinema.Connect(const FileName: string);
+begin
+  try
+    OpenFile(FileName);
+    CheckSchema;
+    OpenCatalog;
+  except
+    tblFilms.Close;
+    tblGenres.Close;
+    conCinema.Close;
+    raise;
+  end;
 end;
 
 // Выводим название жанра, не сдвигая текущую запись справочника.
