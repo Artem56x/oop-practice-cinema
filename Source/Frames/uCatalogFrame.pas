@@ -78,8 +78,10 @@ var
   Rows: TDataSet;
 begin
   Rows := TDataSource(Sender).DataSet;
-  FAdd.Enabled := Assigned(Rows) and Rows.Active;
-  FEdit.Enabled := FAdd.Enabled and not Rows.IsEmpty;
+  FAdd.Enabled := Assigned(Rows);
+  if FAdd.Enabled then FAdd.Enabled := Rows.Active;
+  FEdit.Enabled := False;
+  if FAdd.Enabled then FEdit.Enabled := not Rows.IsEmpty;
   FDelete.Enabled := FEdit.Enabled;
 end;
 

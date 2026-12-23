@@ -15,6 +15,7 @@ type
     tblGenreFilms: TADOTable;
     dsGenreFilms: TDataSource;
   private
+    FSearch: TADOQuery;
     FNames: array of record
       ID: Integer;
       Genre: string;
@@ -23,6 +24,8 @@ type
     function DatabasePath: string;
   public
     function Connect: string;
+    procedure ShowAllFilms;
+    procedure FilterFilms(const AField, AText: string);
     procedure OpenCatalog;
     procedure OpenGenreFilms(AShowAll: Boolean);
   end;
@@ -144,6 +147,49 @@ begin
   tblGenreFilms.Open;
   tblGenreFilms.FieldByName('genre_id').OnGetText := GenreText;
   (tblGenreFilms.FieldByName('rating') as TNumericField).DisplayFormat := '0.0';
+end;
+
+// Возвращаем источник таблицы и навигатора к полному каталогу.
+procedure TdmCinema.ShowAllFilms;
+begin
+  if dsFilms.DataSet <> tblFilms then dsFilms.DataSet := tblFilms;
+  if Assigned(FSearch) then FSearch.Close;
+end;
+
+// Имена столбцов выбираются только из списка. Текст передаём параметром.
+procedure TdmCinema.FilterFilms(const AField, AText: string);
+var
+  Pattern: string;
+begin
+  if (AField <> 'title') and (AField <> 'director') then
+    raise Exception.Create('Неизвестное поле поиска.');
+  ShowAllFilms;
+  if AText = '' then Exit;
+  if not Assigned(FSearch) then
+  begin
+    FSearch := TADOQuery.Create(Self);
+    FSearch.Connection := conCinema;
+    FSearch.LockType := ltReadOnly;
+    FSearch.CursorLocation := clUseClient;
+    FSearch.CursorType := ctStatic;
+  end;
+
+  // В режиме ACE OLE DB символы шаблона в пользовательском тексте ищем буквально.
+  Pattern := StringReplace(AText, '[', '[[]', [rfReplaceAll]);
+  Pattern := StringReplace(Pattern, '%', '[%]', [rfReplaceAll]);
+  Pattern := StringReplace(Pattern, '_', '[_]', [rfReplaceAll]);
+  FSearch.SQL.Text := 'SELECT * FROM [Films] WHERE [' + AField +
+    '] LIKE :needle ORDER BY [title], [id]';
+  with FSearch.Parameters.ParamByName('needle') do
+  begin
+    DataType := ftWideString;
+    Size := Length(Pattern) + 2;
+    Value := '%' + Pattern + '%';
+  end;
+  FSearch.Open;
+  FSearch.FieldByName('genre_id').OnGetText := GenreText;
+  (FSearch.FieldByName('rating') as TNumericField).DisplayFormat := '0.0';
+  dsFilms.DataSet := FSearch;
 end;
 
 end.

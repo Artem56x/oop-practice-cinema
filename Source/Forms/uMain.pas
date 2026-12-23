@@ -44,6 +44,16 @@ type
     procedure btnAddGenreClick(Sender: TObject);
   private
     FPhotoFolder, FDatabasePath: string;
+    FSearchField, FSearchMode: TComboBox;
+    FSearchText: TEdit;
+    FSearchInfo: TLabel;
+    FSearchTimer: TTimer;
+    procedure CreateSearchBar;
+    procedure SearchChanged(Sender: TObject);
+    procedure SearchNow(Sender: TObject);
+    procedure ClearSearch(Sender: TObject);
+    procedure SearchKey(Sender: TObject; var Key: Char);
+    procedure ApplySearch(KeepID: Integer; AfterWrite: Boolean);
     procedure AddCatalogFilm(Sender: TObject);
     procedure DeleteCatalogFilm(Sender: TObject);
     procedure RunCard(Sender: TObject; Adding: Boolean);
@@ -82,6 +92,7 @@ begin
     Catalog.OnAddFilm := AddCatalogFilm;
     Catalog.OnDeleteFilm := DeleteCatalogFilm;
     Catalog.ShowFilms(tabFilms, dmCinema.dsFilms);
+    CreateSearchBar;
     TCatalogFrame.Create(pnlGenres).ShowGenres(pnlGenres, dmCinema.dsGenres);
     Catalog := TCatalogFrame.Create(pnlGenreFilms);
     Catalog.OnOpenCard := OpenCard;
@@ -113,6 +124,156 @@ begin
     Result := Rows.FieldByName('id').AsInteger;
 end;
 
+// Панель относится только к вкладке полного каталога.
+procedure TfrmMain.CreateSearchBar;
+var
+  Bar: TPanel;
+  Btn: TButton;
+
+  function Px(N: Integer): Integer;
+  begin
+    Result := (N * CurrentPPI + 48) div 96;
+  end;
+
+  procedure Place(C: TControl; X, Y, W, H: Integer);
+  begin
+    C.Parent := Bar;
+    C.SetBounds(Px(X), Px(Y), Px(W), Px(H));
+  end;
+
+begin
+  Bar := TPanel.Create(Self);
+  Bar.Parent := tabFilms;
+  Bar.Align := alTop;
+  Bar.Height := Px(72);
+  Bar.BevelOuter := bvNone;
+  Bar.ParentBackground := False;
+  Bar.Color := $00F7F5F3;
+
+  FSearchField := TComboBox.Create(Self);
+  Place(FSearchField, 12, 10, 122, 26);
+  FSearchField.Style := csDropDownList;
+  FSearchField.Items.Add('Название');
+  FSearchField.Items.Add('Режиссёр');
+  FSearchField.ItemIndex := 0;
+
+  FSearchMode := TComboBox.Create(Self);
+  Place(FSearchMode, 142, 10, 143, 26);
+  FSearchMode.Style := csDropDownList;
+  FSearchMode.Items.Add('Перейти');
+  FSearchMode.Items.Add('Фильтровать');
+  FSearchMode.ItemIndex := 0;
+
+  FSearchText := TEdit.Create(Self);
+  Place(FSearchText, 293, 10, 240, 26);
+  FSearchText.MaxLength := 150;
+  FSearchText.TextHint := 'Введите текст поиска';
+  FSearchText.OnKeyPress := SearchKey;
+
+  Btn := TButton.Create(Self);
+  Place(Btn, 541, 8, 76, 29);
+  Btn.Caption := 'Найти';
+  Btn.OnClick := SearchNow;
+  Btn := TButton.Create(Self);
+  Place(Btn, 625, 8, 90, 29);
+  Btn.Caption := 'Сбросить';
+  Btn.OnClick := ClearSearch;
+
+  FSearchInfo := TLabel.Create(Self);
+  FSearchInfo.AutoSize := False;
+  Place(FSearchInfo, 12, 42, 703, 24);
+  FSearchTimer := TTimer.Create(Self);
+  FSearchTimer.Enabled := False;
+  FSearchTimer.Interval := 300;
+  FSearchTimer.OnTimer := SearchNow;
+  FSearchText.OnChange := SearchChanged;
+  FSearchField.OnChange := SearchChanged;
+  FSearchMode.OnChange := SearchChanged;
+  ApplySearch(0, False);
+end;
+
+// Перезапуск таймера откладывает запрос до паузы во вводе.
+procedure TfrmMain.SearchChanged(Sender: TObject);
+begin
+  FSearchTimer.Enabled := False;
+  if (Trim(FSearchText.Text) = '') or (Sender <> FSearchText) then
+    SearchNow(Sender)
+  else
+    FSearchTimer.Enabled := True;
+end;
+
+// Enter запускает поиск сразу, Escape восстанавливает каталог.
+procedure TfrmMain.SearchKey(Sender: TObject; var Key: Char);
+begin
+  case Key of
+    #13: begin Key := #0; SearchNow(Sender); end;
+    #27: begin Key := #0; ClearSearch(Sender); end;
+  end;
+end;
+
+// При очистке стараемся сохранить выделенный фильм.
+procedure TfrmMain.ClearSearch(Sender: TObject);
+begin
+  if FSearchText.Text = '' then SearchNow(Sender)
+  else FSearchText.Clear;
+  if FSearchText.CanFocus then FSearchText.SetFocus;
+end;
+
+// Приводим таблицу к полному списку при сбое запроса.
+procedure TfrmMain.SearchNow(Sender: TObject);
+begin
+  FSearchTimer.Enabled := False;
+  try
+    ApplySearch(SelectedFilmID(dmCinema.dsFilms.DataSet), False);
+  except
+    on E: Exception do
+    begin
+      dmCinema.ShowAllFilms;
+      FSearchInfo.Caption := 'Показан весь каталог. Ошибка поиска: ' + E.Message;
+      FSearchInfo.Hint := E.Message;
+      FSearchInfo.ShowHint := True;
+    end;
+  end;
+end;
+
+// Locate оставляет весь список. LIKE меняет набор данных у общей сетки и навигатора.
+procedure TfrmMain.ApplySearch(KeepID: Integer; AfterWrite: Boolean);
+var
+  FieldName, S: string;
+  Rows: TDataSet;
+begin
+  FSearchTimer.Enabled := False;
+  FSearchInfo.ShowHint := False;
+  if FSearchField.ItemIndex = 1 then FieldName := 'director'
+  else FieldName := 'title';
+  S := Trim(FSearchText.Text);
+  if (S <> '') and (FSearchMode.ItemIndex = 1) then
+  begin
+    dmCinema.FilterFilms(FieldName, S);
+    Rows := dmCinema.dsFilms.DataSet;
+    FSearchInfo.Caption := Format('Найдено: %d из %d   •   По любой части текста',
+      [Rows.RecordCount, dmCinema.tblFilms.RecordCount]);
+    if AfterWrite and (KeepID > 0) then
+      if Rows.IsEmpty or not Rows.Locate('id', KeepID, []) then
+        FSearchInfo.Caption := FSearchInfo.Caption + '   •   Запись вне отбора';
+    Exit;
+  end;
+  dmCinema.ShowAllFilms;
+  Rows := dmCinema.tblFilms;
+  if (KeepID > 0) and not Rows.IsEmpty then Rows.Locate('id', KeepID, []);
+  if S = '' then
+  begin
+    if FSearchMode.ItemIndex = 0 then
+      FSearchInfo.Caption := 'По началу строки. Все фильмы остаются в таблице.'
+    else FSearchInfo.Caption := 'По любой части текста. Пустая строка показывает весь каталог.';
+  end
+  else if AfterWrite then
+    FSearchInfo.Caption := 'Список обновлён. Нажмите Enter для повторного поиска.'
+  else if Rows.Locate(FieldName, S, [loCaseInsensitive, loPartialKey]) then
+    FSearchInfo.Caption := 'Выделено первое совпадение по началу строки.'
+  else FSearchInfo.Caption := 'Совпадений по началу строки нет. Попробуйте режим «Фильтровать».';
+end;
+
 // Обновляем обе таблицы, оставляя выбранный жанр без изменений.
 procedure TfrmMain.ReloadLists(AllID, DetailID: Integer; const Action: string);
 var
@@ -120,6 +281,7 @@ var
 begin
   try
     Note := Action;
+    dmCinema.ShowAllFilms;
     dmCinema.tblFilms.Requery;
     if (AllID > 0) and not dmCinema.tblFilms.IsEmpty then
       dmCinema.tblFilms.Locate('id', AllID, []);
@@ -129,6 +291,7 @@ begin
         not dmCinema.tblGenreFilms.Locate('id', DetailID, []) then
         Note := Note + ' (вне отбора)';
     UpdateFilmCount;
+    ApplySearch(AllID, True);
     sbDatabase.SimpleText := Format('%s  |  Фильмов: %d  |  Жанров: %d  |  %s',
       [Note, dmCinema.tblFilms.RecordCount, dmCinema.tblGenres.RecordCount,
        FDatabasePath]);
@@ -157,9 +320,14 @@ var
   Rows: TDataSet;
   ID, GenreID, AllID, DetailID: Integer;
 begin
+  if FSearchTimer.Enabled and (pages.ActivePage = tabFilms) then
+  begin
+    SearchNow(Self);
+    Exit;
+  end;
   Rows := TCatalogFrame(Sender).gridRows.DataSource.DataSet;
   if not Rows.Active then Exit;
-  AllID := SelectedFilmID(dmCinema.tblFilms);
+  AllID := SelectedFilmID(dmCinema.dsFilms.DataSet);
   DetailID := SelectedFilmID(dmCinema.tblGenreFilms);
   GenreID := 0;
   ID := 0;
@@ -183,7 +351,7 @@ begin
       Exit;
     end;
   end;
-  if Adding or (Rows = dmCinema.tblFilms) then AllID := ID;
+  if Adding or (Rows = dmCinema.dsFilms.DataSet) then AllID := ID;
   if Rows = dmCinema.tblGenreFilms then DetailID := ID;
   ReloadLists(AllID, DetailID, Format('Фильм сохранён, код %d', [ID]));
 end;
@@ -195,6 +363,11 @@ var
   ID, AllID, DetailID: Integer;
   Question: string;
 begin
+  if FSearchTimer.Enabled and (pages.ActivePage = tabFilms) then
+  begin
+    SearchNow(Self);
+    Exit;
+  end;
   Rows := TCatalogFrame(Sender).gridRows.DataSource.DataSet;
   ID := SelectedFilmID(Rows);
   if ID = 0 then Exit;
@@ -202,7 +375,7 @@ begin
     [Rows.FieldByName('title').AsString, Rows.FieldByName('release_year').AsInteger,
      ID]) + sLineBreak + 'Восстановить запись из программы будет нельзя.';
   if MessageDlg(Question, mtConfirmation, [mbYes, mbNo], 0, mbNo) <> mrYes then Exit;
-  AllID := SelectedFilmID(dmCinema.tblFilms);
+  AllID := SelectedFilmID(dmCinema.dsFilms.DataSet);
   DetailID := SelectedFilmID(dmCinema.tblGenreFilms);
   if AllID = ID then AllID := 0;
   if DetailID = ID then DetailID := 0;
@@ -221,6 +394,7 @@ end;
 // Модуль данных создаётся раньше формы и переживает её.
 procedure TfrmMain.FormDestroy(Sender: TObject);
 begin
+  if Assigned(FSearchTimer) then FSearchTimer.Enabled := False;
   if Assigned(dmCinema) then
   begin
     dmCinema.dsFilms.OnDataChange := nil;
