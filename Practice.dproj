@@ -139,6 +139,7 @@
             <DesignClass>TDataModule</DesignClass>
         </DCCReference>
         <DCCReference Include="Source\Forms\uAbout.pas"/>
+        <DCCReference Include="Source\Forms\uCinemaGlass.pas"/>
         <DCCReference Include="Source\Forms\uCinemaMenu.pas"/>
         <DCCReference Include="Source\Services\uReportService.pas"/>
         <DCCReference Include="Source\Services\uExportService.pas"/>

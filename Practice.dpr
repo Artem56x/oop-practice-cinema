@@ -15,6 +15,7 @@ uses
   uFilmService in 'Source\Services\uFilmService.pas',
   uPosterService in 'Source\Services\uPosterService.pas',
   uFilmCard in 'Source\Forms\uFilmCard.pas' {frmFilmCard},
+  uCinemaGlass in 'Source\Forms\uCinemaGlass.pas',
   uMain in 'Source\Forms\uMain.pas' {frmMain},
   uClasses in 'Source\Models\uClasses.pas';
 

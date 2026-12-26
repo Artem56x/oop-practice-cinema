@@ -4,7 +4,7 @@ interface
 
 uses
   System.SysUtils, System.Classes, System.Types, Vcl.Controls, Vcl.Forms,
-  uData, uCatalogFrame, Data.DB, Vcl.ExtCtrls, Vcl.ComCtrls, Vcl.Dialogs, Vcl.StdCtrls, Vcl.Menus, uClasses;
+  uData, uCatalogFrame, Data.DB, Vcl.ExtCtrls, Vcl.ComCtrls, Vcl.Dialogs, Vcl.StdCtrls, Vcl.Menus, uClasses, uCinemaGlass;
 
 type
   TfrmMain = class(TForm)
@@ -43,6 +43,9 @@ type
     procedure btnClearClick(Sender: TObject);
     procedure btnAddGenreClick(Sender: TObject);
   private
+    FGlass: TGlassView;
+    FGlassMenu: TMenuItem;
+    FStartGlass: TTimer;
     FMainCatalog, FGenreCatalog: TCatalogFrame;
     FOnline: Boolean;
     FPhotoFolder, FDatabasePath: string;
@@ -60,6 +63,16 @@ type
     FGenre, FFormat, FPoster, FScore: TComboBox;
     FYearA, FYearB, FMinA, FMinB, FRateA, FRateB, FCountry, FAge: TEdit;
     FResetting: Boolean;
+    procedure InstallGlass;
+    procedure ToggleGlass(Sender: TObject);
+    procedure ClassicMode;
+    procedure GlassAction(const Command: string; FilmID: Integer);
+    procedure HandleAppException(Sender: TObject; E: Exception);
+{$IFDEF DEBUG}
+    procedure InstallTestMenu;
+    procedure TestLogClick(Sender: TObject);
+{$ENDIF}
+    function ActionRows(Catalog: TCatalogFrame; Adding: Boolean): TDataSet;
     procedure InitializeWorkspace;
     procedure ConfirmClose(Sender: TObject; var CanClose: Boolean);
     procedure MenuCommand(Sender: TObject);
@@ -102,7 +115,10 @@ implementation
 
 uses
   uFilmCard, uFilmService, uQueriesFrame, uAnalyticsFrame, uReportService, uExportService,
-  uCinemaMenu, uAbout, Vcl.ImgList, Vcl.Graphics;
+{$IFDEF DEBUG}
+  System.IOUtils,
+{$ENDIF}
+  Vcl.AppEvnts, uCinemaMenu, uAbout, Vcl.ImgList, Vcl.Graphics;
 
 {$R *.dfm}
 
@@ -266,13 +282,155 @@ begin
 end;
 
 // При ошибке оставляем доступными учебные операции в памяти.
+function SelectedFilmID(Rows: TDataSet): Integer; forward;
+
 procedure TfrmMain.FormCreate(Sender: TObject);
+var
+  Events: TApplicationEvents;
 begin
+  Events := TApplicationEvents.Create(Self);
+  Events.OnException := HandleAppException;
   Caption := CinemaTitle;
   OnCloseQuery := ConfirmClose;
   InitializeWorkspace;
   InstallCinemaMenu(Self, FOnline, MenuCommand);
+{$IFDEF DEBUG}
+  InstallTestMenu;
+{$ENDIF}
+  if FOnline then InstallGlass;
 end;
+
+procedure TfrmMain.InstallGlass;
+begin
+  FGlassMenu := TMenuItem.Create(Self.Menu);
+  FGlassMenu.Caption := 'Glass Edition';
+  FGlassMenu.OnClick := ToggleGlass;
+  Self.Menu.Items.Add(FGlassMenu);
+  if FindCmdLineSwitch('classic', True) then Exit;
+  FStartGlass := TTimer.Create(Self);
+  FStartGlass.Enabled := False;
+  FStartGlass.Interval := 100;
+  FStartGlass.OnTimer := ToggleGlass;
+  FStartGlass.Enabled := True;
+end;
+
+procedure TfrmMain.ClassicMode;
+begin
+  if Assigned(FGlass) then FGlass.Pause;
+  sbDatabase.Visible := True;
+  pages.Visible := True;
+  if Assigned(FGlassMenu) then FGlassMenu.Caption := 'Glass Edition';
+end;
+
+procedure TfrmMain.ToggleGlass(Sender: TObject);
+var
+  Rows: TDataSet;
+begin
+  if Assigned(FStartGlass) then FStartGlass.Enabled := False;
+  if not FOnline or (csDestroying in ComponentState) then Exit;
+  if Assigned(FGlass) and FGlass.Visible then
+  begin
+    ClassicMode;
+    Exit;
+  end;
+  try
+    Rows := CurrentFilms;
+    if not Rows.Active then Exit;
+    pages.Visible := False;
+    sbDatabase.Visible := False;
+    FGlassMenu.Caption := 'Табличный режим';
+    if not Assigned(FGlass) then
+    begin
+      FGlass := TGlassView.Create(Self);
+      FGlass.Parent := Self;
+      FGlass.BringToFront;
+      FGlass.Start(FPhotoFolder, CurrentFilms, GlassAction);
+    end
+    else FGlass.Resume;
+  except
+    on E: Exception do
+    begin
+      ClassicMode;
+      FreeAndNil(FGlass);
+      MessageDlg('Открыт табличный режим.' + sLineBreak + E.Message,
+        mtWarning, [mbOK], 0);
+    end;
+  end;
+end;
+
+// Карточка и удаление используют действующие проверки Delphi и выбранный ключ.
+procedure TfrmMain.GlassAction(const Command: string; FilmID: Integer);
+var
+  Rows: TDataSet;
+begin
+  if Command = 'classic' then
+  begin
+    ClassicMode;
+    ActivateTab(tabFilms);
+  end
+  else if Command = 'about' then TfrmAbout.OpenDialog(Self)
+  else if Command = 'reset' then ResetOptions(Self)
+  else if Command = 'add' then AddCatalogFilm(FMainCatalog)
+  else if (Command = 'edit') or (Command = 'delete') then
+  begin
+    Rows := CurrentFilms;
+    if Rows.IsEmpty or not Rows.Locate('id', FilmID, []) then
+      raise Exception.Create('Фильм отсутствует в текущей выборке.');
+    if SelectedFilmID(Rows) <> FilmID then
+      raise Exception.Create('Не удалось выбрать указанный фильм.');
+    if Command = 'edit' then OpenCard(FMainCatalog)
+    else DeleteCatalogFilm(FMainCatalog);
+  end;
+end;
+
+// Локальные проверки ввода остаются в своих обработчиках.
+// Сюда приходят исключения, дошедшие до цикла сообщений VCL.
+procedure TfrmMain.HandleAppException(Sender: TObject; E: Exception);
+var
+  Msg: string;
+{$IFDEF DEBUG}
+  LogPath, Entry: string;
+{$ENDIF}
+begin
+  Msg := 'Не удалось выполнить действие.' + sLineBreak + E.Message;
+{$IFDEF DEBUG}
+  try
+    LogPath := ExtractFilePath(ParamStr(0)) + 'errors.log';
+    Entry := StringReplace(E.Message, #13, ' ', [rfReplaceAll]);
+    Entry := StringReplace(Entry, #10, ' ', [rfReplaceAll]);
+    Entry := FormatDateTime('yyyy-mm-dd hh:nn:ss.zzz', Now) +
+      '  ' + E.ClassName + ': ' + Entry + sLineBreak;
+    TFile.AppendAllText(LogPath, Entry, TEncoding.UTF8);
+    Msg := Msg + sLineBreak + sLineBreak + 'Журнал: ' + LogPath;
+  except
+    on LogError: Exception do
+      Msg := Msg + sLineBreak + 'Не удалось записать журнал. ' + LogError.Message;
+  end;
+{$ENDIF}
+  MessageDlg(Msg, mtError, [mbOK], 0);
+end;
+
+{$IFDEF DEBUG}
+// Команда для занятия 1.22. В рабочей сборке меню и искусственной ошибки нет.
+procedure TfrmMain.InstallTestMenu;
+var
+  Section, Item: TMenuItem;
+begin
+  Section := TMenuItem.Create(Self.Menu);
+  Section.Caption := 'Тест';
+  Self.Menu.Items.Add(Section);
+  Item := TMenuItem.Create(Self.Menu);
+  Item.Caption := 'Проверить журнал';
+  Item.OnClick := TestLogClick;
+  Section.Add(Item);
+end;
+
+procedure TfrmMain.TestLogClick(Sender: TObject);
+begin
+  // Не перехватываем исключение здесь, чтобы проверить настоящий OnException.
+  raise Exception.Create('Учебная проверка журнала Cinema 1.22.');
+end;
+{$ENDIF}
 
 procedure TfrmMain.ConfirmClose(Sender: TObject; var CanClose: Boolean);
 var
@@ -394,9 +552,24 @@ procedure TfrmMain.MenuCommand(Sender: TObject);
 var
   Action: TCinemaAction;
   Catalog: TCatalogFrame;
-  Rows: TDataSet;
 begin
   Action := TCinemaAction(TComponent(Sender).Tag);
+  if Assigned(FGlass) and FGlass.Visible then
+  begin
+    case Action of
+      cmReport: begin FGlass.RunOutput('report'); Exit; end;
+      cmExcel: begin FGlass.RunOutput('xlsx'); Exit; end;
+      cmCSV: begin FGlass.RunOutput('csv'); Exit; end;
+      cmTXT: begin FGlass.RunOutput('txt'); Exit; end;
+      cmAdd: begin FGlass.RunOutput('add'); Exit; end;
+      cmDelete, cmCard:
+        begin
+          ShowMessage('Откройте нужный постер и выберите действие в карточке фильма.');
+          Exit;
+        end;
+    end;
+    if not (Action in [cmAbout, cmExit, cmOpenDB]) then ClassicMode;
+  end;
   case Action of
     cmExit: Close;
     cmAbout: TfrmAbout.OpenDialog(Self);
@@ -423,23 +596,6 @@ begin
           begin
             ActivateTab(tabFilms);
             Catalog := FMainCatalog;
-            if FSearchTimer.Enabled then SearchNow(Self);
-            if FInvalidSelection then
-            begin
-              ShowMessage('Исправьте условия поиска или сбросьте их.');
-              Exit;
-            end;
-          end;
-          Rows := Catalog.gridRows.DataSource.DataSet;
-          if (Rows = nil) or not Rows.Active then
-          begin
-            ShowMessage('Список фильмов недоступен.');
-            Exit;
-          end;
-          if (Action <> cmAdd) and Rows.IsEmpty then
-          begin
-            ShowMessage('В списке нет выбранного фильма.');
-            Exit;
           end;
           // Обработчики каталога ожидают фрейм, а не пункт меню.
           case Action of
@@ -1059,6 +1215,53 @@ begin
   end;
 end;
 
+// Одинаковая проверка для команд меню, иконок, кнопок фрейма и двойного щелчка.
+// Если после ввода выделение сменилось, пользователь должен увидеть новую строку.
+function TfrmMain.ActionRows(Catalog: TCatalogFrame; Adding: Boolean): TDataSet;
+var
+  Rows: TDataSet;
+  PreviousID: Integer;
+  Pending: Boolean;
+begin
+  Result := nil;
+  Pending := False;
+  PreviousID := 0;
+  if Catalog = FMainCatalog then
+  begin
+    Pending := FSearchTimer.Enabled;
+    if Pending then
+    begin
+      PreviousID := SelectedFilmID(dmCinema.dsFilms.DataSet);
+      SearchNow(Self);
+    end;
+    if FInvalidSelection then
+    begin
+      ShowMessage('Исправьте условия поиска или нажмите «Сбросить».');
+      Exit;
+    end;
+  end;
+  Rows := Catalog.gridRows.DataSource.DataSet;
+  if (Rows = nil) or not Rows.Active then
+  begin
+    ShowMessage('Список фильмов недоступен.');
+    Exit;
+  end;
+  if not Adding then
+  begin
+    if Rows.IsEmpty then
+    begin
+      ShowMessage('В списке нет выбранного фильма.');
+      Exit;
+    end;
+    if Pending and (PreviousID <> SelectedFilmID(Rows)) then
+    begin
+      ShowMessage('Список обновился. Проверьте выбранный фильм и повторите действие.');
+      Exit;
+    end;
+  end;
+  Result := Rows;
+end;
+
 // Запускаем добавление даже при отсутствии фильмов выбранного жанра.
 procedure TfrmMain.AddCatalogFilm(Sender: TObject);
 begin
@@ -1077,13 +1280,8 @@ var
   Rows: TDataSet;
   ID, GenreID, AllID, DetailID: Integer;
 begin
-  if FSearchTimer.Enabled and (pages.ActivePage = tabFilms) then
-  begin
-    SearchNow(Self);
-    Exit;
-  end;
-  Rows := TCatalogFrame(Sender).gridRows.DataSource.DataSet;
-  if (Rows = nil) or not Rows.Active then Exit;
+  Rows := ActionRows(TCatalogFrame(Sender), Adding);
+  if Rows = nil then Exit;
   AllID := SelectedFilmID(dmCinema.dsFilms.DataSet);
   DetailID := SelectedFilmID(dmCinema.tblGenreFilms);
   GenreID := 0;
@@ -1119,19 +1317,24 @@ var
   Rows: TDataSet;
   ID, AllID, DetailID: Integer;
   Question: string;
+  D: TForm;
 begin
-  if FSearchTimer.Enabled and (pages.ActivePage = tabFilms) then
-  begin
-    SearchNow(Self);
-    Exit;
-  end;
-  Rows := TCatalogFrame(Sender).gridRows.DataSource.DataSet;
+  Rows := ActionRows(TCatalogFrame(Sender), False);
+  if Rows = nil then Exit;
   ID := SelectedFilmID(Rows);
   if ID = 0 then Exit;
   Question := Format('Удалить фильм «%s» (%d г., код %d)?',
     [Rows.FieldByName('title').AsString, Rows.FieldByName('release_year').AsInteger,
      ID]) + sLineBreak + 'Восстановить запись из программы будет нельзя.';
-  if MessageDlg(Question, mtConfirmation, [mbYes, mbNo], 0, mbNo) <> mrYes then Exit;
+  D := CreateMessageDialog(Question, mtConfirmation, [mbYes, mbNo], mbNo,
+    ['Да', 'Нет']);
+  try
+    D.Caption := 'Удаление фильма';
+    D.Position := poMainFormCenter;
+    if D.ShowModal <> mrYes then Exit;
+  finally
+    D.Free;
+  end;
   AllID := SelectedFilmID(dmCinema.dsFilms.DataSet);
   DetailID := SelectedFilmID(dmCinema.tblGenreFilms);
   if AllID = ID then AllID := 0;
@@ -1151,6 +1354,8 @@ end;
 // Модуль данных создаётся раньше формы и переживает её.
 procedure TfrmMain.FormDestroy(Sender: TObject);
 begin
+  if Assigned(FStartGlass) then FStartGlass.Enabled := False;
+  if Assigned(FGlass) then FGlass.Pause;
   OnResize := nil;
   if Assigned(pages) then pages.OnChange := nil;
   if Assigned(FSearchTimer) then FSearchTimer.Enabled := False;
