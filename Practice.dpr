@@ -2,6 +2,8 @@
 
 uses
   Vcl.Forms,
+  uAbout in 'Source\Forms\uAbout.pas',
+  uCinemaMenu in 'Source\Forms\uCinemaMenu.pas',
   uReportService in 'Source\Services\uReportService.pas',
   uExportService in 'Source\Services\uExportService.pas',
   uAnalyticsService in 'Source\Services\uAnalyticsService.pas',
@@ -21,7 +23,13 @@ uses
 begin
   Application.Initialize;
   Application.MainFormOnTaskbar := True;
-  Application.CreateForm(TdmCinema, dmCinema);
-  Application.CreateForm(TfrmMain, frmMain);
+  Application.Title := CinemaTitle;
+  try
+    ShowCinemaSplash;
+    Application.CreateForm(TdmCinema, dmCinema);
+    Application.CreateForm(TfrmMain, frmMain);
+  finally
+    HideCinemaSplash;
+  end;
   Application.Run;
 end.

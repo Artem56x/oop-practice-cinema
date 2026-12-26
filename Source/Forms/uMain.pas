@@ -43,7 +43,8 @@ type
     procedure btnClearClick(Sender: TObject);
     procedure btnAddGenreClick(Sender: TObject);
   private
-    FMainCatalog: TCatalogFrame;
+    FMainCatalog, FGenreCatalog: TCatalogFrame;
+    FOnline: Boolean;
     FPhotoFolder, FDatabasePath: string;
     FSearchField, FSearchMode: TComboBox;
     FSearchText: TEdit;
@@ -57,6 +58,11 @@ type
     FGenre, FFormat, FPoster, FScore: TComboBox;
     FYearA, FYearB, FMinA, FMinB, FRateA, FRateB, FCountry, FAge: TEdit;
     FResetting: Boolean;
+    procedure InitializeWorkspace;
+    procedure ConfirmClose(Sender: TObject; var CanClose: Boolean);
+    procedure MenuCommand(Sender: TObject);
+    procedure ActivateTab(Tab: TTabSheet);
+    procedure OpenNamedTab(const ACaption: string);
     procedure ArrangePractice(Sender: TObject);
     procedure CreateOptions;
     procedure ToggleOptions(Sender: TObject);
@@ -91,7 +97,8 @@ var
 implementation
 
 uses
-  uFilmCard, uFilmService, uQueriesFrame, uAnalyticsFrame, uReportService, uExportService;
+  uFilmCard, uFilmService, uQueriesFrame, uAnalyticsFrame, uReportService, uExportService,
+  uCinemaMenu, uAbout;
 
 {$R *.dfm}
 
@@ -149,12 +156,20 @@ var
   Reason: string;
 begin
   Result := False;
+  // Открытие второй базы из меню не меняет настройки основного окна.
+  if (ParamCount = 2) and SameText(ParamStr(1), '--cinema-db') then
+  begin
+    FileName := ExpandFileName(ParamStr(2));
+    dmCinema.Connect(FileName);
+    Exit(True);
+  end;
   Selected := False;
   try
     FileName := dmCinema.StartupPath;
   except
     on E: Exception do
     begin
+      HideCinemaSplash;
       ShowMessage('Не удалось прочитать настройки. Проверю стандартный путь.' +
         sLineBreak + E.Message);
       FileName := dmCinema.DefaultPath;
@@ -173,6 +188,7 @@ begin
       except
         on E: Exception do Reason := E.Message;
       end;
+      HideCinemaSplash;
       case ConnectionChoice(FileName, Reason) of
         mrRetry: Continue;
         mrYes:
@@ -247,6 +263,35 @@ end;
 
 // При ошибке оставляем доступными учебные операции в памяти.
 procedure TfrmMain.FormCreate(Sender: TObject);
+begin
+  Caption := CinemaTitle;
+  OnCloseQuery := ConfirmClose;
+  InitializeWorkspace;
+  InstallCinemaMenu(Self, FOnline, MenuCommand);
+end;
+
+procedure TfrmMain.ConfirmClose(Sender: TObject; var CanClose: Boolean);
+var
+  D: TForm;
+  Msg: string;
+begin
+  CanClose := False;
+  Msg := 'Закрыть это окно Cinema?';
+  if Trim(memFilms.Text) <> '' then
+    Msg := Msg + sLineBreak +
+      'Записи на вкладке «Практика ООП» будут потеряны.';
+  D := CreateMessageDialog(Msg, mtConfirmation, [mbYes, mbNo], mbNo,
+    ['Да', 'Нет']);
+  try
+    D.Caption := 'Подтверждение выхода';
+    D.Position := poMainFormCenter;
+    CanClose := D.ShowModal = mrYes;
+  finally
+    D.Free;
+  end;
+end;
+
+procedure TfrmMain.InitializeWorkspace;
 var
   Path: string;
   Catalog: TCatalogFrame;
@@ -264,10 +309,12 @@ begin
       ArrangePractice(nil);
       tabFilms.TabVisible := False;
       tabGenres.TabVisible := False;
-      sbDatabase.SimpleText := 'Работа в памяти. Для выбора базы запустите программу заново.';
+      sbDatabase.SimpleText := 'Работа в памяти. Выберите «Файл → Открыть базу в новом окне».';
       Exit;
     end;
     FDatabasePath := Path;
+    if (ParamCount = 2) and SameText(ParamStr(1), '--cinema-db') then
+      Caption := CinemaTitle + ' — ' + ExtractFileName(Path);
     FPhotoFolder := ExtractFileDir(Path);
     if SameText(ExtractFileName(FPhotoFolder), 'DB') then
       FPhotoFolder := ExtractFileDir(FPhotoFolder);
@@ -283,6 +330,7 @@ begin
     CreateSearchBar;
     TCatalogFrame.Create(pnlGenres).ShowGenres(pnlGenres, dmCinema.dsGenres);
     Catalog := TCatalogFrame.Create(pnlGenreFilms);
+    FGenreCatalog := Catalog;
     Catalog.OnOpenCard := OpenCard;
     Catalog.OnAddFilm := AddCatalogFilm;
     Catalog.OnDeleteFilm := DeleteCatalogFilm;
@@ -294,6 +342,7 @@ begin
     sbDatabase.SimpleText := Format(
       'База данных подключена — %s    |    Фильмов: %d    |    Жанров: %d',
       [Path, dmCinema.tblFilms.RecordCount, dmCinema.tblGenres.RecordCount]);
+    FOnline := True;
   except
     on E: Exception do
     begin
@@ -301,6 +350,7 @@ begin
       ArrangePractice(nil);
       tabFilms.TabVisible := False;
       tabGenres.TabVisible := False;
+      HideCinemaSplash;
       sbDatabase.SimpleText := 'Каталог недоступен. Работа в памяти.';
       MessageDlg(E.Message, mtError, [mbOK], 0);
     end;
@@ -315,7 +365,112 @@ begin
     Result := Rows.FieldByName('id').AsInteger;
 end;
 
-// Панель относится только к вкладке полного каталога.
+procedure TfrmMain.ActivateTab(Tab: TTabSheet);
+begin
+  if pages.ActivePage = Tab then Exit;
+  pages.ActivePage := Tab;
+  // Программный переход должен выполнять те же действия, что и щелчок.
+  PageChanged(pages);
+end;
+
+procedure TfrmMain.OpenNamedTab(const ACaption: string);
+var
+  I: Integer;
+begin
+  for I := 0 to pages.PageCount - 1 do
+    if SameText(pages.Pages[I].Caption, ACaption) then
+    begin
+      ActivateTab(pages.Pages[I]);
+      Exit;
+    end;
+  ShowMessage('Вкладка «' + ACaption + '» недоступна.');
+end;
+
+procedure TfrmMain.MenuCommand(Sender: TObject);
+var
+  Action: TCinemaAction;
+  Catalog: TCatalogFrame;
+  Rows: TDataSet;
+begin
+  Action := TCinemaAction(TMenuItem(Sender).Tag);
+  case Action of
+    cmExit: Close;
+    cmAbout: TfrmAbout.OpenDialog(Self);
+    cmPractice: ActivateTab(tabPractice);
+    cmOpenDB:
+      try
+        if FOnline then OpenDatabaseWindow(Self, FDatabasePath)
+        else OpenDatabaseWindow(Self, '');
+      except
+        on E: Exception do MessageDlg(E.Message, mtError, [mbOK], 0);
+      end;
+  else
+    if not FOnline then Exit;
+    case Action of
+      cmFilms: ActivateTab(tabFilms);
+      cmGenres: ActivateTab(tabGenres);
+      cmQueries: OpenNamedTab('Запросы');
+      cmAnalytics: OpenNamedTab('Аналитика');
+      cmAdd, cmCard, cmDelete:
+        begin
+          if pages.ActivePage = tabGenres then
+            Catalog := FGenreCatalog
+          else
+          begin
+            ActivateTab(tabFilms);
+            Catalog := FMainCatalog;
+            if FSearchTimer.Enabled then SearchNow(Self);
+            if FSearchInfo.ShowHint then
+            begin
+              ShowMessage('Исправьте условия поиска или сбросьте их.');
+              Exit;
+            end;
+          end;
+          Rows := Catalog.gridRows.DataSource.DataSet;
+          if (Rows = nil) or not Rows.Active then
+          begin
+            ShowMessage('Список фильмов недоступен.');
+            Exit;
+          end;
+          if (Action <> cmAdd) and Rows.IsEmpty then
+          begin
+            ShowMessage('В списке нет выбранного фильма.');
+            Exit;
+          end;
+          // Обработчики каталога ожидают фрейм, а не пункт меню.
+          case Action of
+            cmAdd: AddCatalogFilm(Catalog);
+            cmCard: OpenCard(Catalog);
+            cmDelete: DeleteCatalogFilm(Catalog);
+          end;
+        end;
+      cmSearch, cmFilters, cmReset:
+        begin
+          ActivateTab(tabFilms);
+          case Action of
+            cmSearch:
+              begin
+                if FSearchText.CanFocus then FSearchText.SetFocus;
+                FSearchText.SelectAll;
+              end;
+            cmFilters:
+              begin
+                if not FOptions.Visible then ToggleOptions(Self);
+                if FUse.CanFocus then FUse.SetFocus;
+              end;
+            cmReset: ResetOptions(Self);
+          end;
+        end;
+      cmReport: FilmReportClick(Self);
+      // Используем действующие пункты экспорта с их исходными Tag.
+      cmExcel: FExportMenu.Items[0].Click;
+      cmCSV: FExportMenu.Items[1].Click;
+      cmTXT: FExportMenu.Items[2].Click;
+    end;
+  end;
+end;
+
+// Отчёт всегда использует текущую выборку основной таблицы фильмов.
 procedure TfrmMain.FilmReportClick(Sender: TObject);
 var
   Folder: string;
@@ -604,6 +759,7 @@ end;
 procedure TfrmMain.PageChanged(Sender: TObject);
 begin
   if pages.ActivePage = tabPractice then ArrangePractice(nil);
+  if not FOnline then Exit;
   if pages.ActivePage <> tabFilms then
   begin
     FMainCatalog.ResetSort;
