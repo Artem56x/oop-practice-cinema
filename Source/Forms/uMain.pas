@@ -46,7 +46,9 @@ type
     FMainCatalog, FGenreCatalog: TCatalogFrame;
     FOnline: Boolean;
     FPhotoFolder, FDatabasePath: string;
-    FSearchField, FSearchMode: TComboBox;
+    FSearchField: TComboBox;
+    FFilterText: TCheckBox;
+    FInvalidSelection: Boolean;
     FSearchText: TEdit;
     FSearchInfo: TLabel;
     FSearchTimer: TTimer;
@@ -71,6 +73,8 @@ type
     procedure PageChanged(Sender: TObject);
     function ReadOptions: TFilmFilter;
     procedure CreateSearchBar;
+    procedure CreateQuickTools;
+    function CurrentFilms: TDataSet;
     procedure FilmReportClick(Sender: TObject);
     procedure FilmExportClick(Sender: TObject);
     procedure FilmExportFormatClick(Sender: TObject);
@@ -78,7 +82,7 @@ type
     procedure SearchNow(Sender: TObject);
     procedure ClearSearch(Sender: TObject);
     procedure SearchKey(Sender: TObject; var Key: Char);
-    procedure ApplySearch(KeepID: Integer; AfterWrite: Boolean);
+    procedure DoSearch(KeepID: Integer; AfterWrite: Boolean);
     procedure AddCatalogFilm(Sender: TObject);
     procedure DeleteCatalogFilm(Sender: TObject);
     procedure RunCard(Sender: TObject; Adding: Boolean);
@@ -98,7 +102,7 @@ implementation
 
 uses
   uFilmCard, uFilmService, uQueriesFrame, uAnalyticsFrame, uReportService, uExportService,
-  uCinemaMenu, uAbout;
+  uCinemaMenu, uAbout, Vcl.ImgList, Vcl.Graphics;
 
 {$R *.dfm}
 
@@ -338,7 +342,7 @@ begin
     dmCinema.tblGenres.AfterScroll := GenresAfterScroll;
     chkAllFilmsClick(chkAllFilms);
     TQueriesTab.Attach(pages, dmCinema.conCinema, Path);
-    TAnalyticsFrame.Attach(pages, dmCinema.conCinema);
+    TAnalyticsFrame.Attach(pages, dmCinema.conCinema, CurrentFilms);
     sbDatabase.SimpleText := Format(
       'База данных подключена — %s    |    Фильмов: %d    |    Жанров: %d',
       [Path, dmCinema.tblFilms.RecordCount, dmCinema.tblGenres.RecordCount]);
@@ -392,7 +396,7 @@ var
   Catalog: TCatalogFrame;
   Rows: TDataSet;
 begin
-  Action := TCinemaAction(TMenuItem(Sender).Tag);
+  Action := TCinemaAction(TComponent(Sender).Tag);
   case Action of
     cmExit: Close;
     cmAbout: TfrmAbout.OpenDialog(Self);
@@ -420,7 +424,7 @@ begin
             ActivateTab(tabFilms);
             Catalog := FMainCatalog;
             if FSearchTimer.Enabled then SearchNow(Self);
-            if FSearchInfo.ShowHint then
+            if FInvalidSelection then
             begin
               ShowMessage('Исправьте условия поиска или сбросьте их.');
               Exit;
@@ -470,19 +474,27 @@ begin
   end;
 end;
 
+// Даже если пользователь перешёл в аналитику до срабатывания таймера,
+// сначала завершаем ввод. Ошибка не должна выдавать прошлые данные за новые.
+function TfrmMain.CurrentFilms: TDataSet;
+begin
+  if FSearchTimer.Enabled then SearchNow(Self);
+  if FInvalidSelection then
+    raise Exception.Create('На вкладке «Фильмы» исправьте условия или нажмите «Сбросить».');
+  Result := dmCinema.dsFilms.DataSet;
+  if not Assigned(Result) or not Result.Active then
+    raise Exception.Create('Каталог недоступен.');
+end;
+
 // Отчёт всегда использует текущую выборку основной таблицы фильмов.
 procedure TfrmMain.FilmReportClick(Sender: TObject);
 var
   Folder: string;
 begin
   try
-    if FSearchTimer.Enabled then
-      ApplySearch(SelectedFilmID(dmCinema.dsFilms.DataSet), False);
-    if FSearchInfo.ShowHint then
-      raise Exception.Create('Исправьте условия поиска перед формированием отчёта.');
     Folder := IncludeTrailingPathDelimiter(
       ExtractFileDir(ExtractFileDir(dmCinema.DefaultPath))) + 'Report';
-    TReportService.ShowCatalog(dmCinema.dsFilms.DataSet, Folder);
+    TReportService.ShowCatalog(CurrentFilms, Folder);
   except
     on E: Exception do
       MessageDlg('Не удалось сформировать отчёт.' + sLineBreak + E.Message,
@@ -503,19 +515,112 @@ var
   Folder: string;
 begin
   try
-    if FSearchTimer.Enabled then
-      ApplySearch(SelectedFilmID(dmCinema.dsFilms.DataSet), False);
-    if FSearchInfo.ShowHint then
-      raise Exception.Create('Исправьте условия поиска перед экспортом.');
     Folder := IncludeTrailingPathDelimiter(
       ExtractFileDir(ExtractFileDir(dmCinema.DefaultPath))) + 'Report';
-    TExportService.ExportCatalog(dmCinema.dsFilms.DataSet, Folder,
+    TExportService.ExportCatalog(CurrentFilms, Folder,
       TExportFormat(TMenuItem(Sender).Tag));
   except
     on E: Exception do
       MessageDlg('Не удалось выполнить экспорт.' + sLineBreak + E.Message,
         mtError, [mbOK], 0);
   end;
+end;
+
+// Одинаковые команды меню и панели проходят через MenuCommand.
+procedure TfrmMain.CreateQuickTools;
+var
+  Tools: TToolBar;
+  Images: TImageList;
+  IconBmp: TBitmap;
+
+  function Px(N: Integer): Integer;
+  begin
+    Result := (N * CurrentPPI + 48) div 96;
+  end;
+
+  procedure Stroke(X1, Y1, X2, Y2: Integer);
+  begin
+    IconBmp.Canvas.MoveTo(Px(X1), Px(Y1));
+    IconBmp.Canvas.LineTo(Px(X2), Px(Y2));
+  end;
+
+  procedure Tool(Action: TCinemaAction; const Tip: string; Ink: TColor);
+  var
+    Button: TToolButton;
+    ImageNo: Integer;
+  begin
+    with IconBmp.Canvas do
+    begin
+      Brush.Color := clFuchsia;
+      FillRect(Rect(0, 0, IconBmp.Width, IconBmp.Height));
+      Pen.Color := Ink;
+      Pen.Width := Px(2);
+      case Action of
+        cmAdd:
+          begin
+            Stroke(9, 2, 9, 16);
+            Stroke(2, 9, 16, 9);
+          end;
+        cmDelete:
+          begin
+            Stroke(2, 5, 16, 5);
+            Stroke(7, 2, 11, 2);
+            Stroke(5, 7, 6, 15);
+            Stroke(6, 15, 12, 15);
+            Stroke(12, 15, 13, 7);
+            Stroke(9, 8, 9, 13);
+          end;
+        cmReport:
+          begin
+            Rectangle(Px(3), Px(2), Px(16), Px(17));
+            Stroke(6, 6, 13, 6);
+            Stroke(6, 9, 13, 9);
+            Stroke(6, 12, 11, 12);
+          end;
+        cmExcel:
+          begin
+            Rectangle(Px(2), Px(2), Px(17), Px(17));
+            Stroke(6, 5, 12, 13);
+            Stroke(6, 13, 12, 5);
+          end;
+      end;
+    end;
+    ImageNo := Images.AddMasked(IconBmp, clFuchsia);
+    Button := TToolButton.Create(Tools);
+    Button.Left := Tools.ButtonCount * Px(31);
+    Button.ImageIndex := ImageNo;
+    Button.Tag := Ord(Action);
+    Button.Hint := Tip;
+    Button.ShowHint := True;
+    Button.OnClick := MenuCommand;
+    Button.Parent := Tools;
+  end;
+
+begin
+  Tools := TToolBar.Create(Self);
+  Tools.Align := alNone;
+  Tools.AutoSize := False;
+  Tools.Parent := FBar;
+  Tools.EdgeBorders := [];
+  Tools.Flat := True;
+  Tools.Wrapable := False;
+  Tools.SetBounds(Px(142), Px(38), Px(130), Px(31));
+  Images := TImageList.Create(Tools);
+  Images.Width := Px(18);
+  Images.Height := Px(18);
+  Tools.Images := Images;
+  IconBmp := TBitmap.Create;
+  try
+    IconBmp.SetSize(Images.Width, Images.Height);
+    Tool(cmAdd, 'Добавить фильм', $00864B09);
+    Tool(cmDelete, 'Удалить выбранный фильм', $003937BD);
+    Tool(cmReport, 'Отчёт по выборке', $00AF562A);
+    Tool(cmExcel, 'Экспорт выборки в Excel', $00467D14);
+  finally
+    IconBmp.Free;
+  end;
+  Tools.ButtonWidth := Px(30);
+  Tools.ButtonHeight := Px(27);
 end;
 
 procedure TfrmMain.CreateSearchBar;
@@ -552,12 +657,11 @@ begin
   FSearchField.Items.Add('Режиссёр');
   FSearchField.ItemIndex := 0;
 
-  FSearchMode := TComboBox.Create(Self);
-  Place(FSearchMode, 142, 10, 143, 26);
-  FSearchMode.Style := csDropDownList;
-  FSearchMode.Items.Add('Перейти');
-  FSearchMode.Items.Add('Фильтровать');
-  FSearchMode.ItemIndex := 0;
+  FFilterText := TCheckBox.Create(Self);
+  Place(FFilterText, 142, 10, 143, 26);
+  FFilterText.Caption := 'Фильтровать';
+  FFilterText.Hint := 'Включено — оставить совпадения. Выключено — перейти к фильму.';
+  FFilterText.ShowHint := True;
 
   FSearchText := TEdit.Create(Self);
   Place(FSearchText, 293, 10, 240, 26);
@@ -573,10 +677,7 @@ begin
   Place(Btn, 625, 8, 90, 29);
   Btn.Caption := 'Сбросить';
   Btn.OnClick := ResetOptions;
-  Btn := TButton.Create(Self);
-  Place(Btn, 142, 39, 110, 27);
-  Btn.Caption := 'Отчёт';
-  Btn.OnClick := FilmReportClick;
+  CreateQuickTools;
 
   FExportMenu := TPopupMenu.Create(Self);
   Item := TMenuItem.Create(FExportMenu);
@@ -595,23 +696,27 @@ begin
   Item.OnClick := FilmExportFormatClick;
   FExportMenu.Items.Add(Item);
   Btn := TButton.Create(Self);
-  Place(Btn, 260, 39, 108, 27);
+  Place(Btn, 276, 39, 98, 27);
   Btn.Caption := 'Экспорт';
   Btn.OnClick := FilmExportClick;
 
   FSearchInfo := TLabel.Create(Self);
   FSearchInfo.AutoSize := False;
-  Place(FSearchInfo, 376, 44, 341, 22);
+  FSearchInfo.EllipsisPosition := epEndEllipsis;
+  Place(FSearchInfo, 382, 44, 336, 22);
+  if FBar.ClientWidth > Px(722) then
+    FSearchInfo.Width := FBar.ClientWidth - FSearchInfo.Left - Px(8);
+  FSearchInfo.Anchors := [akLeft, akRight, akTop];
   FSearchTimer := TTimer.Create(Self);
   FSearchTimer.Enabled := False;
   FSearchTimer.Interval := 300;
   FSearchTimer.OnTimer := SearchNow;
   FSearchText.OnChange := SearchChanged;
   FSearchField.OnChange := SearchChanged;
-  FSearchMode.OnChange := SearchChanged;
+  FFilterText.OnClick := SearchChanged;
   CreateOptions;
   pages.OnChange := PageChanged;
-  ApplySearch(0, False);
+  DoSearch(0, False);
 end;
 
 // Условия на отдельной строке панели не меняют структуру формы в DFM.
@@ -738,6 +843,7 @@ begin
   try
     FSearchTimer.Enabled := False;
     FSearchText.Clear;
+    FFilterText.Checked := False;
     for I := 0 to FOptions.ControlCount - 1 do
     begin
       if FOptions.Controls[I] is TComboBox then
@@ -755,16 +861,12 @@ begin
   SearchNow(Sender);
 end;
 
-// Переход между вкладками снимает отбор. Модальная карточка его сохраняет.
+// Смена вкладки не сбрасывает выборку и порядок строк.
 procedure TfrmMain.PageChanged(Sender: TObject);
 begin
   if pages.ActivePage = tabPractice then ArrangePractice(nil);
   if not FOnline then Exit;
-  if pages.ActivePage <> tabFilms then
-  begin
-    FMainCatalog.ResetSort;
-    ResetOptions(Sender);
-  end;
+  if (pages.ActivePage <> tabFilms) and FSearchTimer.Enabled then SearchNow(Self);
 end;
 
 // Строим только проверенные условия. Пустые границы не ограничивают выборку.
@@ -852,7 +954,7 @@ begin
     FSearchTimer.Enabled := True;
 end;
 
-// Enter запускает поиск сразу, Escape восстанавливает каталог.
+// Enter запускает поиск сразу, Escape очищает только текст.
 procedure TfrmMain.SearchKey(Sender: TObject; var Key: Char);
 begin
   case Key of
@@ -869,15 +971,16 @@ begin
   if FSearchText.CanFocus then FSearchText.SetFocus;
 end;
 
-// Приводим таблицу к полному списку при сбое запроса.
+// Помечаем ошибку, чтобы не передавать предыдущую выборку дальше.
 procedure TfrmMain.SearchNow(Sender: TObject);
 begin
   FSearchTimer.Enabled := False;
   try
-    ApplySearch(SelectedFilmID(dmCinema.dsFilms.DataSet), False);
+    DoSearch(SelectedFilmID(dmCinema.dsFilms.DataSet), False);
   except
     on E: Exception do
     begin
+      FInvalidSelection := True;
       sbDatabase.SimpleText := 'Не удалось применить условия. Исправьте ввод или нажмите «Сбросить».';
       FSearchInfo.Caption := 'Ошибка поиска: ' + E.Message;
       FSearchInfo.Hint := E.Message;
@@ -887,7 +990,7 @@ begin
 end;
 
 // В режиме перехода Locate ищет только внутри отобранных строк.
-procedure TfrmMain.ApplySearch(KeepID: Integer; AfterWrite: Boolean);
+procedure TfrmMain.DoSearch(KeepID: Integer; AfterWrite: Boolean);
 var
   FieldName, S, QueryText, Note: string;
   Rows: TDataSet;
@@ -895,12 +998,13 @@ var
   Missing: Boolean;
 begin
   FSearchTimer.Enabled := False;
+  FInvalidSelection := True;
   FSearchInfo.ShowHint := False;
   if FSearchField.ItemIndex = 1 then FieldName := 'director'
   else FieldName := 'title';
   S := Trim(FSearchText.Text);
   QueryText := '';
-  if FSearchMode.ItemIndex = 1 then QueryText := S;
+  if FFilterText.Checked then QueryText := S;
   Conditions := ReadOptions;
   dmCinema.FilterFilms(FieldName, QueryText, Conditions);
   FMainCatalog.ApplySort;
@@ -914,15 +1018,18 @@ begin
   sbDatabase.SimpleText := Note + '    |    ' + FDatabasePath;
   if Rows.IsEmpty then Note := Note + '   •   Совпадений нет. Измените условия или сбросьте всё.'
   else if AfterWrite and Missing then Note := Note + '   •   Запись вне отбора'
-  else if (S <> '') and (FSearchMode.ItemIndex = 0) and not AfterWrite then
+  else if (S <> '') and not FFilterText.Checked and not AfterWrite then
   begin
     if Rows.Locate(FieldName, S, [loCaseInsensitive, loPartialKey]) then
       Note := Note + '   •   Найдено по началу строки'
     else Note := Note + '   •   Начало строки не совпало. Попробуйте «Фильтровать».';
   end
-  else if FSearchMode.ItemIndex = 1 then Note := Note + '   •   По любой части текста'
+  else if FFilterText.Checked then Note := Note + '   •   По любой части текста'
   else Note := Note + '   •   Переход по началу строки';
+  FInvalidSelection := False;
   FSearchInfo.Caption := Note;
+  FSearchInfo.Hint := Note;
+  FSearchInfo.ShowHint := True;
 end;
 
 // Обновляем обе таблицы, оставляя выбранный жанр без изменений.
@@ -932,6 +1039,7 @@ var
 begin
   try
     Note := Action;
+    FInvalidSelection := True;
     dmCinema.ShowAllFilms;
     dmCinema.tblFilms.Requery;
     if (AllID > 0) and not dmCinema.tblFilms.IsEmpty then
@@ -942,7 +1050,7 @@ begin
         not dmCinema.tblGenreFilms.Locate('id', DetailID, []) then
         Note := Note + ' (вне отбора)';
     UpdateFilmCount;
-    ApplySearch(AllID, True);
+    DoSearch(AllID, True);
     sbDatabase.SimpleText := Note + '   |   ' + sbDatabase.SimpleText;
   except
     on E: Exception do

@@ -23,6 +23,8 @@ type
   end;
   TPlotItems = array of TPlotItem;
 {$ENDIF}
+  TFilmRowsProvider = function: TDataSet of object;
+
   TAnalyticsFrame = class(TFrame)
     pnlBar: TPanel;
     cbGenre: TComboBox;
@@ -31,6 +33,8 @@ type
     scrollCharts: TScrollBox;
   private
     FData: TAnalyticsService;
+    FGetRows: TFilmRowsProvider;
+    FScope: TComboBox;
     FDB: TADOConnection;
     FPage: TPanel;
     FCards: array[0..3] of TPanel;
@@ -51,6 +55,7 @@ type
     FBusy: Boolean;
     function Px(N: Integer): Integer;
     function GenreID: Integer;
+    procedure AddSelectionPoints(Index: Integer);
     procedure LoadGenres;
     procedure Build;
     procedure LayoutPage(Sender: TObject);
@@ -70,7 +75,8 @@ type
       MousePos: TPoint): Boolean; override;
   public
     destructor Destroy; override;
-    class procedure Attach(Pages: TPageControl; Connection: TADOConnection); static;
+    class procedure Attach(Pages: TPageControl; Connection: TADOConnection;
+  GetRows: TFilmRowsProvider); static;
   end;
 
 implementation
@@ -94,7 +100,8 @@ begin
   Result := (N * CurrentPPI + 48) div 96;
 end;
 
-class procedure TAnalyticsFrame.Attach(Pages: TPageControl; Connection: TADOConnection);
+class procedure TAnalyticsFrame.Attach(Pages: TPageControl; Connection: TADOConnection;
+  GetRows: TFilmRowsProvider);
 var
   Tab: TTabSheet;
   View: TAnalyticsFrame;
@@ -107,6 +114,7 @@ begin
     View.Parent := Tab;
     View.Align := alClient;
     View.FDB := Connection;
+    View.FGetRows := GetRows;
     View.FData := TAnalyticsService.Create(Connection);
     View.Build;
     Tab.OnShow := View.RefreshPage;
@@ -147,6 +155,20 @@ var
     Result.Caption := '';
   end;
 begin
+  FScope := TComboBox.Create(Self);
+  FScope.Parent := pnlBar;
+  FScope.Style := csDropDownList;
+  FScope.Items.Add('Текущая выборка');
+  FScope.Items.Add('Весь каталог');
+  FScope.ItemIndex := 0;
+  FScope.Hint := 'Источник данных для всех восьми диаграмм';
+  FScope.ShowHint := True;
+  FScope.SetBounds(Px(12), Px(13), Px(161), Px(26));
+  cbGenre.SetBounds(Px(181), Px(13), Px(150), Px(26));
+  btnRefresh.SetBounds(Px(339), Px(9), Px(100), Px(32));
+  cbJump.SetBounds(Px(447), Px(13), Px(274), Px(26));
+  FScope.TabOrder := 0;
+  FScope.OnChange := RefreshPage;
   FPage := PanelFor(scrollCharts);
   FPage.Color := $00FAF6F4;
   FPage.Left := 0;
@@ -254,7 +276,6 @@ begin
   begin
     Y := Px(120 + (I - 1) * 358);
     if I = 8 then H := Px(416);
-    if I = 8 then H := Px(416);
     FBlocks[I].SetBounds(Gap, Y, W, H);
     FNotes[I].SetBounds(Gap, Px(300), W - Gap * 2, H - Px(302));
     if I = 7 then FRing.SetBounds(Gap, Px(44), W - Gap * 2, Px(246))
@@ -336,6 +357,17 @@ begin
   for I := 0 to 3 do FValues[I].Caption := '—';
 end;
 
+procedure TAnalyticsFrame.AddSelectionPoints(Index: Integer);
+var
+  Item: TGenreStat;
+begin
+  for Item in FData.SelectionGroups do
+    if Index <> 3 then
+      AddPoint(Index, Item.Total, Item.Caption, Palette[0])
+    else if Item.Scored > 0 then
+      AddPoint(Index, Item.Sum / Item.Scored, Item.Caption, Palette[1]);
+end;
+
 {$IFDEF CINEMA_TEE}
 procedure TAnalyticsFrame.BuildSeries(Index: Integer; Pie: Boolean);
 var
@@ -363,7 +395,9 @@ begin
     S.Marks.Style := smsPercent;
   end
   else S.Marks.Style := smsValue;
-  if Index in [1, 2] then
+  if (Index in [1, 2]) and (FScope.ItemIndex = 0) then
+    AddSelectionPoints(Index)
+  else if Index in [1, 2] then
   begin
     // DBChart получает имена и значения прямо из итогового запроса Access.
     S.XLabelsSource := 'genre_label';
@@ -382,7 +416,9 @@ var
 begin
   SetLength(FPoints[Index], 0);
   FCircle[Index] := Pie;
-  if Index in [1, 2] then
+  if (Index in [1, 2]) and (FScope.ItemIndex = 0) then
+    AddSelectionPoints(Index)
+  else if Index in [1, 2] then
   begin
     Q := FData.Groups;
     Q.First;
@@ -610,12 +646,12 @@ begin
   FValues[1].Caption := IntToStr(cbGenre.Items.Count - 1);
   FValues[2].Caption := FData.AverageText;
   FValues[3].Caption := FData.DurationText;
-  FStatus.Caption := Format('%s   |   Оценок: %d   |   Обновлено %s',
-    [cbGenre.Text, FData.ScoreCount, FormatDateTime('hh:nn:ss', Now)]);
+  FStatus.Caption := Format('%s   |   %s   |   Оценок: %d   |   Обновлено %s',
+    [FScope.Text, cbGenre.Text, FData.ScoreCount, FormatDateTime('hh:nn:ss', Now)]);
   FMode.Enabled := FData.FilmCount > 0;
   if FData.FilmCount = 0 then
   begin
-    for I := 1 to 8 do FNotes[I].Caption := 'В выбранном жанре пока нет фильмов.';
+    for I := 1 to 8 do FNotes[I].Caption := 'Нет фильмов для выбранных условий.';
     Exit;
   end;
   BuildSeries(1, FMode.ItemIndex = 1);
@@ -629,16 +665,21 @@ begin
     FSeries[3].ValueFormat := '0.0';
     FCharts[3].BottomAxis.SetMinMax(0, 10);
 {$ENDIF}
-    Q := FData.Groups;
-    Q.First;
-    while not Q.Eof do
+    if FScope.ItemIndex = 0 then
+      AddSelectionPoints(3)
+    else
     begin
-      if not Q.FieldByName('mean_score').IsNull then
-        AddPoint(3, Q.FieldByName('mean_score').AsFloat,
-          Q.FieldByName('genre_label').AsString, Palette[1]);
-      Q.Next;
+      Q := FData.Groups;
+      Q.First;
+      while not Q.Eof do
+      begin
+        if not Q.FieldByName('mean_score').IsNull then
+          AddPoint(3, Q.FieldByName('mean_score').AsFloat,
+            Q.FieldByName('genre_label').AsString, Palette[1]);
+        Q.Next;
+      end;
+      Q.First;
     end;
-    Q.First;
     FNotes[3].Caption := 'Показаны жанры с оценками. Нулевой рейтинг учитывается.';
     BuildSeries(5);
     for I := 0 to 9 do
@@ -692,7 +733,17 @@ begin
       ClearCharts;
       FMode.Enabled := False;
       if Sender <> cbGenre then LoadGenres;
-      FData.Load(GenreID);
+      // При входе показываем ровно ту выборку, которую видит пользователь.
+      // Изменение жанра внутри вкладки не изменяет каталог.
+      if Sender is TTabSheet then
+      begin
+        FScope.ItemIndex := 0;
+        cbGenre.ItemIndex := 0;
+      end;
+      if FScope.ItemIndex = 0 then
+        FData.LoadSelection(FGetRows(), GenreID, cbGenre.Items)
+      else
+        FData.Load(GenreID);
       Render;
       LayoutPage(nil);
     except

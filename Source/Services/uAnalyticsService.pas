@@ -12,6 +12,13 @@ type
   end;
   TMetrics = array of TMetric;
 
+  TGenreStat = record
+    ID, Total, Scored: Integer;
+    Caption: string;
+    Sum: Double;
+  end;
+  TGenreStats = array of TGenreStat;
+
   TAnalyticsService = class
   private
     FConnection: TADOConnection;
@@ -19,14 +26,18 @@ type
     FCount, FScored: Integer;
     FMinutes: Int64;
     FSum: Double;
+    procedure Reset;
+    procedure Finish;
     procedure CountCountry(const S: string);
-    procedure ReadFilm(Q: TADOQuery);
+    procedure ReadFilm(Q: TDataSet);
   public
     Years, Countries, Ages, Directors: TMetrics;
+    SelectionGroups: TGenreStats;
     Histogram: array[0..9] of Integer;
     constructor Create(Connection: TADOConnection);
     destructor Destroy; override;
     procedure Load(GenreID: Integer);
+    procedure LoadSelection(Rows: TDataSet; GenreID: Integer; Genres: TStrings);
     function AverageText: string;
     function DurationText: string;
     property FilmCount: Integer read FCount;
@@ -118,7 +129,7 @@ begin
   end;
 end;
 
-procedure TAnalyticsService.ReadFilm(Q: TADOQuery);
+procedure TAnalyticsService.ReadFilm(Q: TDataSet);
 var
   R: Double;
   Bin: Integer;
@@ -139,13 +150,12 @@ begin
   Inc(Histogram[Bin]);
 end;
 
-procedure TAnalyticsService.Load(GenreID: Integer);
+procedure TAnalyticsService.Reset;
 var
-  Q: TADOQuery;
-  Detail, Summary: string;
-  I, Total: Integer;
+  I: Integer;
 begin
   FGroups.Close;
+  SelectionGroups := nil;
   Years := nil;
   Countries := nil;
   Ages := nil;
@@ -155,6 +165,24 @@ begin
   FScored := 0;
   FMinutes := 0;
   FSum := 0;
+end;
+
+procedure TAnalyticsService.Finish;
+begin
+  OrderValues(Years, True);
+  OrderValues(Ages, False);
+  OrderValues(Countries, False);
+  OrderValues(Directors, False);
+end;
+
+// Для всего каталога сохраняем исходные агрегатные запросы Access.
+procedure TAnalyticsService.Load(GenreID: Integer);
+var
+  Q: TADOQuery;
+  Detail, Summary: string;
+  Total: Integer;
+begin
+  Reset;
   Detail := AnalyticsFilms;
   Summary := AnalyticsGenres;
   if GenreID <> 0 then
@@ -193,10 +221,85 @@ begin
   finally
     Q.Free;
   end;
-  OrderValues(Years, True);
-  OrderValues(Ages, False);
-  OrderValues(Countries, False);
-  OrderValues(Directors, False);
+  Finish;
+end;
+
+// В выбранных строках уже учтены и SQL, и локальный ADO Filter.
+// Жанры с нулём фильмов также должны быть видны на диаграмме.
+procedure TAnalyticsService.LoadSelection(Rows: TDataSet; GenreID: Integer;
+  Genres: TStrings);
+var
+  Mark: TBookmark;
+  I, J, ID, Total: Integer;
+  Item: TGenreStat;
+  Rating: TField;
+begin
+  Reset;
+  if not Assigned(Rows) or not Rows.Active then
+    raise Exception.Create('Откройте каталог фильмов.');
+  // Первая строка списка — «Все жанры».
+  for I := 1 to Genres.Count - 1 do
+  begin
+    ID := Integer(NativeInt(Genres.Objects[I]));
+    if (GenreID <> 0) and (GenreID <> ID) then Continue;
+    J := Length(SelectionGroups);
+    SetLength(SelectionGroups, J + 1);
+    SelectionGroups[J].ID := ID;
+    SelectionGroups[J].Caption := Genres[I];
+  end;
+  if Rows.IsEmpty then Exit;
+  Rating := Rows.FieldByName('rating');
+  Mark := Rows.Bookmark;
+  Rows.DisableControls;
+  try
+    Rows.First;
+    while not Rows.Eof do
+    begin
+      ID := Rows.FieldByName('genre_id').AsInteger;
+      if (GenreID = 0) or (GenreID = ID) then
+      begin
+        ReadFilm(Rows);
+        for I := 0 to High(SelectionGroups) do
+          if SelectionGroups[I].ID = ID then
+          begin
+            Inc(SelectionGroups[I].Total);
+            if not Rating.IsNull then
+            begin
+              Inc(SelectionGroups[I].Scored);
+              SelectionGroups[I].Sum := SelectionGroups[I].Sum + Rating.AsFloat;
+            end;
+            Break;
+          end;
+      end;
+      Rows.Next;
+    end;
+  finally
+    try
+      if Rows.BookmarkValid(Mark) then Rows.Bookmark := Mark;
+    finally
+      Rows.FreeBookmark(Mark);
+      Rows.EnableControls;
+    end;
+  end;
+
+  // При равенстве сохраняем алфавитный порядок справочника.
+  Total := 0;
+  for I := 0 to High(SelectionGroups) do
+  begin
+    Item := SelectionGroups[I];
+    Inc(Total, Item.Total);
+    J := I;
+    while J > 0 do
+    begin
+      if SelectionGroups[J - 1].Total >= Item.Total then Break;
+      SelectionGroups[J] := SelectionGroups[J - 1];
+      Dec(J);
+    end;
+    SelectionGroups[J] := Item;
+  end;
+  if Total <> FCount then
+    raise Exception.Create('У фильма отсутствует жанр в справочнике.');
+  Finish;
 end;
 
 function TAnalyticsService.AverageText: string;
