@@ -2,6 +2,8 @@
 
 uses
   Vcl.Forms,
+  uReportService in 'Source\Services\uReportService.pas',
+  uExportService in 'Source\Services\uExportService.pas',
   uAnalyticsService in 'Source\Services\uAnalyticsService.pas',
   uAnalyticsFrame in 'Source\Frames\uAnalyticsFrame.pas' {AnalyticsFrame: TFrame},
   uQueries in 'Source\Data\uQueries.pas',

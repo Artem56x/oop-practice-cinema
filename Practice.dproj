@@ -130,6 +130,8 @@
             <FormType>dfm</FormType>
             <DesignClass>TDataModule</DesignClass>
         </DCCReference>
+        <DCCReference Include="Source\Services\uReportService.pas"/>
+        <DCCReference Include="Source\Services\uExportService.pas"/>
         <DCCReference Include="Source\Services\uAnalyticsService.pas"/>
         <DCCReference Include="Source\Frames\uAnalyticsFrame.pas">
             <Form>AnalyticsFrame</Form>

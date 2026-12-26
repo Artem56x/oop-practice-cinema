@@ -3,8 +3,8 @@
 interface
 
 uses
-  System.SysUtils, System.Classes, Vcl.Controls, Vcl.Forms,
-  uData, uCatalogFrame, Data.DB, Vcl.ExtCtrls, Vcl.ComCtrls, Vcl.Dialogs, Vcl.StdCtrls, uClasses;
+  System.SysUtils, System.Classes, System.Types, Vcl.Controls, Vcl.Forms,
+  uData, uCatalogFrame, Data.DB, Vcl.ExtCtrls, Vcl.ComCtrls, Vcl.Dialogs, Vcl.StdCtrls, Vcl.Menus, uClasses;
 
 type
   TfrmMain = class(TForm)
@@ -49,6 +49,7 @@ type
     FSearchText: TEdit;
     FSearchInfo: TLabel;
     FSearchTimer: TTimer;
+    FExportMenu: TPopupMenu;
     FBar: TPanel;
     FOptions: TGroupBox;
     FToggle: TButton;
@@ -64,6 +65,9 @@ type
     procedure PageChanged(Sender: TObject);
     function ReadOptions: TFilmFilter;
     procedure CreateSearchBar;
+    procedure FilmReportClick(Sender: TObject);
+    procedure FilmExportClick(Sender: TObject);
+    procedure FilmExportFormatClick(Sender: TObject);
     procedure SearchChanged(Sender: TObject);
     procedure SearchNow(Sender: TObject);
     procedure ClearSearch(Sender: TObject);
@@ -87,7 +91,7 @@ var
 implementation
 
 uses
-  uFilmCard, uFilmService, uQueriesFrame, uAnalyticsFrame;
+  uFilmCard, uFilmService, uQueriesFrame, uAnalyticsFrame, uReportService, uExportService;
 
 {$R *.dfm}
 
@@ -312,10 +316,58 @@ begin
 end;
 
 // Панель относится только к вкладке полного каталога.
+procedure TfrmMain.FilmReportClick(Sender: TObject);
+var
+  Folder: string;
+begin
+  try
+    if FSearchTimer.Enabled then
+      ApplySearch(SelectedFilmID(dmCinema.dsFilms.DataSet), False);
+    if FSearchInfo.ShowHint then
+      raise Exception.Create('Исправьте условия поиска перед формированием отчёта.');
+    Folder := IncludeTrailingPathDelimiter(
+      ExtractFileDir(ExtractFileDir(dmCinema.DefaultPath))) + 'Report';
+    TReportService.ShowCatalog(dmCinema.dsFilms.DataSet, Folder);
+  except
+    on E: Exception do
+      MessageDlg('Не удалось сформировать отчёт.' + sLineBreak + E.Message,
+        mtError, [mbOK], 0);
+  end;
+end;
+
+procedure TfrmMain.FilmExportClick(Sender: TObject);
+var
+  P: TPoint;
+begin
+  P := TControl(Sender).ClientToScreen(Point(0, TControl(Sender).Height));
+  FExportMenu.Popup(P.X, P.Y);
+end;
+
+procedure TfrmMain.FilmExportFormatClick(Sender: TObject);
+var
+  Folder: string;
+begin
+  try
+    if FSearchTimer.Enabled then
+      ApplySearch(SelectedFilmID(dmCinema.dsFilms.DataSet), False);
+    if FSearchInfo.ShowHint then
+      raise Exception.Create('Исправьте условия поиска перед экспортом.');
+    Folder := IncludeTrailingPathDelimiter(
+      ExtractFileDir(ExtractFileDir(dmCinema.DefaultPath))) + 'Report';
+    TExportService.ExportCatalog(dmCinema.dsFilms.DataSet, Folder,
+      TExportFormat(TMenuItem(Sender).Tag));
+  except
+    on E: Exception do
+      MessageDlg('Не удалось выполнить экспорт.' + sLineBreak + E.Message,
+        mtError, [mbOK], 0);
+  end;
+end;
+
 procedure TfrmMain.CreateSearchBar;
 var
   Bar: TPanel;
   Btn: TButton;
+  Item: TMenuItem;
 
   function Px(N: Integer): Integer;
   begin
@@ -366,10 +418,35 @@ begin
   Place(Btn, 625, 8, 90, 29);
   Btn.Caption := 'Сбросить';
   Btn.OnClick := ResetOptions;
+  Btn := TButton.Create(Self);
+  Place(Btn, 142, 39, 110, 27);
+  Btn.Caption := 'Отчёт';
+  Btn.OnClick := FilmReportClick;
+
+  FExportMenu := TPopupMenu.Create(Self);
+  Item := TMenuItem.Create(FExportMenu);
+  Item.Caption := 'Excel (.xlsx)';
+  Item.Tag := Ord(efExcel);
+  Item.OnClick := FilmExportFormatClick;
+  FExportMenu.Items.Add(Item);
+  Item := TMenuItem.Create(FExportMenu);
+  Item.Caption := 'CSV (.csv)';
+  Item.Tag := Ord(efCSV);
+  Item.OnClick := FilmExportFormatClick;
+  FExportMenu.Items.Add(Item);
+  Item := TMenuItem.Create(FExportMenu);
+  Item.Caption := 'Текст (.txt)';
+  Item.Tag := Ord(efText);
+  Item.OnClick := FilmExportFormatClick;
+  FExportMenu.Items.Add(Item);
+  Btn := TButton.Create(Self);
+  Place(Btn, 260, 39, 108, 27);
+  Btn.Caption := 'Экспорт';
+  Btn.OnClick := FilmExportClick;
 
   FSearchInfo := TLabel.Create(Self);
   FSearchInfo.AutoSize := False;
-  Place(FSearchInfo, 142, 44, 575, 22);
+  Place(FSearchInfo, 376, 44, 341, 22);
   FSearchTimer := TTimer.Create(Self);
   FSearchTimer.Enabled := False;
   FSearchTimer.Interval := 300;
