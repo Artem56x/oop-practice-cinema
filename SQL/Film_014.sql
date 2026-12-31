@@ -1,0 +1,1 @@
+﻿UPDATE [Films] SET [trailer_url]='https://www.youtube.com/watch?v=a9DB_aUMzME' WHERE [id]=14 AND [title]='Angry Birds 3 в кино' AND [release_year]=2026 AND ([trailer_url] IS NULL OR [trailer_url]='');

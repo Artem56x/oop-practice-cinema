@@ -1,0 +1,1 @@
+﻿UPDATE [Films] SET [trailer_url]='https://www.youtube.com/watch?v=c51ND9Hdbw0' WHERE [id]=5 AND [title]='История игрушек 5' AND [release_year]=2026 AND ([trailer_url] IS NULL OR [trailer_url]='');

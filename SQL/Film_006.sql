@@ -1,0 +1,1 @@
+﻿UPDATE [Films] SET [trailer_url]='https://www.youtube.com/watch?v=n7f6hlKsxxo' WHERE [id]=6 AND [title]='Моана' AND [release_year]=2026 AND ([trailer_url] IS NULL OR [trailer_url]='');

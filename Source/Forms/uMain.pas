@@ -3,7 +3,7 @@
 interface
 
 uses
-  System.SysUtils, System.Classes, System.Types, Vcl.Controls, Vcl.Forms,
+  System.JSON, System.SysUtils, System.Classes, System.Types, Vcl.Controls, Vcl.Forms,
   uData, uCatalogFrame, Data.DB, Vcl.ExtCtrls, Vcl.ComCtrls, Vcl.Dialogs, Vcl.StdCtrls, Vcl.Menus, uClasses, uCinemaGlass;
 
 type
@@ -65,8 +65,10 @@ type
     FResetting: Boolean;
     procedure InstallGlass;
     procedure ToggleGlass(Sender: TObject);
+    procedure SetAboutVisible(ShowItemInMenu: Boolean);
     procedure ClassicMode;
-    procedure GlassAction(const Command: string; FilmID: Integer);
+    procedure RefreshGenreDirectory;
+    procedure GlassAction(const Command: string; ItemID: Integer);
     procedure HandleAppException(Sender: TObject; E: Exception);
 {$IFDEF DEBUG}
     procedure InstallTestMenu;
@@ -98,13 +100,14 @@ type
     procedure DoSearch(KeepID: Integer; AfterWrite: Boolean);
     procedure AddCatalogFilm(Sender: TObject);
     procedure DeleteCatalogFilm(Sender: TObject);
-    procedure RunCard(Sender: TObject; Adding: Boolean);
+    procedure RunCard(Sender: TObject; Adding: Boolean; InitialGenreID: Integer = 0);
     procedure ReloadLists(AllID, DetailID: Integer; const Action: string);
     procedure OpenCard(Sender: TObject);
     procedure UpdateFilmCount;
     procedure GenresAfterScroll(DataSet: TDataSet);
     procedure ClearInputs;
     procedure ShowItem(AItem: TCatalogItem);
+    function GlassPractice(const Op: string; Args: TJSONObject): string;
     function ReadFilm: TFilm;
   end;
 
@@ -114,7 +117,7 @@ var
 implementation
 
 uses
-  uFilmCard, uFilmService, uQueriesFrame, uAnalyticsFrame, uReportService, uExportService,
+  uCinemaDesk, uFilmCard, uFilmService, uQueriesFrame, uAnalyticsFrame, uReportService, uExportService,
 {$IFDEF DEBUG}
   System.IOUtils,
 {$ENDIF}
@@ -297,13 +300,20 @@ begin
 {$IFDEF DEBUG}
   InstallTestMenu;
 {$ENDIF}
-  if FOnline then InstallGlass;
+  
+    if FOnline then
+  begin
+    CinemaWorkspace(pages, FBar, FMainCatalog.pnlTools, FMainCatalog.gridRows,
+      FSearchText, FSearchField, FFilterText, FSearchInfo, FOptions, FToggle);
+    InstallGlass;
+  end;
+  CinemaModeMenu(Self, pages, FGlassMenu);
 end;
 
 procedure TfrmMain.InstallGlass;
 begin
   FGlassMenu := TMenuItem.Create(Self.Menu);
-  FGlassMenu.Caption := 'Glass Edition';
+  FGlassMenu.Caption := 'Glass';
   FGlassMenu.OnClick := ToggleGlass;
   Self.Menu.Items.Add(FGlassMenu);
   if FindCmdLineSwitch('classic', True) then Exit;
@@ -314,12 +324,33 @@ begin
   FStartGlass.Enabled := True;
 end;
 
+procedure TfrmMain.SetAboutVisible(ShowItemInMenu: Boolean);
+var
+  I, J: Integer;
+  Section, Entry: TMenuItem;
+begin
+  if not Assigned(Self.Menu) then Exit;
+  for I := 0 to Self.Menu.Items.Count - 1 do
+  begin
+    Section := Self.Menu.Items[I];
+    for J := 0 to Section.Count - 1 do
+    begin
+      Entry := Section.Items[J];
+      if Entry.Tag <> Ord(cmAbout) then Continue;
+      Entry.Visible := ShowItemInMenu;
+      if Section.Count = 1 then Section.Visible := ShowItemInMenu;
+      Exit;
+    end;
+  end;
+end;
+
 procedure TfrmMain.ClassicMode;
 begin
+  SetAboutVisible(True);
   if Assigned(FGlass) then FGlass.Pause;
   sbDatabase.Visible := True;
-  pages.Visible := True;
-  if Assigned(FGlassMenu) then FGlassMenu.Caption := 'Glass Edition';
+  CinemaDeskVisible(pages, True);
+  if Assigned(FGlassMenu) then FGlassMenu.Caption := 'Glass';
 end;
 
 procedure TfrmMain.ToggleGlass(Sender: TObject);
@@ -336,14 +367,17 @@ begin
   try
     Rows := CurrentFilms;
     if not Rows.Active then Exit;
-    pages.Visible := False;
+    CinemaDeskVisible(pages, False);
     sbDatabase.Visible := False;
+    SetAboutVisible(False);
     FGlassMenu.Caption := 'Табличный режим';
     if not Assigned(FGlass) then
     begin
       FGlass := TGlassView.Create(Self);
       FGlass.Parent := Self;
       FGlass.BringToFront;
+      FGlass.PracticeHandler := GlassPractice;
+      FGlass.StudyPath := ExtractFilePath(FDatabasePath) + 'study.accdb';
       FGlass.Start(FPhotoFolder, CurrentFilms, GlassAction);
     end
     else FGlass.Resume;
@@ -359,7 +393,44 @@ begin
 end;
 
 // Карточка и удаление используют действующие проверки Delphi и выбранный ключ.
-procedure TfrmMain.GlassAction(const Command: string; FilmID: Integer);
+// Оба режима используют одни и те же справочник, фильтр и каталог.
+procedure TfrmMain.RefreshGenreDirectory;
+var
+  OldGenre, OldFilter, AllID, DetailID, I: Integer;
+begin
+  OldGenre := SelectedFilmID(dmCinema.tblGenres);
+  AllID := SelectedFilmID(dmCinema.dsFilms.DataSet);
+  DetailID := SelectedFilmID(dmCinema.tblGenreFilms);
+  OldFilter := 0;
+  if FGenre.ItemIndex > 0 then
+    OldFilter := Integer(NativeInt(FGenre.Items.Objects[FGenre.ItemIndex]));
+  FSearchTimer.Enabled := False;
+  FResetting := True;
+  try
+    dmCinema.ShowAllFilms;
+    dmCinema.OpenCatalog;
+    if (OldGenre > 0) and not dmCinema.tblGenres.IsEmpty then
+      dmCinema.tblGenres.Locate('id', OldGenre, []);
+    FGenre.Items.BeginUpdate;
+    try
+      FGenre.Items.Clear;
+      FGenre.Items.Add('Все жанры');
+      dmCinema.GenreChoices(FGenre.Items);
+      I := 0;
+      if OldFilter > 0 then
+        I := FGenre.Items.IndexOfObject(TObject(NativeInt(OldFilter)));
+      if I < 0 then I := 0;
+      FGenre.ItemIndex := I;
+    finally
+      FGenre.Items.EndUpdate;
+    end;
+  finally
+    FResetting := False;
+  end;
+  ReloadLists(AllID, DetailID, 'Справочник жанров обновлён');
+end;
+
+procedure TfrmMain.GlassAction(const Command: string; ItemID: Integer);
 var
   Rows: TDataSet;
 begin
@@ -370,13 +441,18 @@ begin
   end
   else if Command = 'about' then TfrmAbout.OpenDialog(Self)
   else if Command = 'reset' then ResetOptions(Self)
+  else if Command = 'genresChanged' then RefreshGenreDirectory
+  else if Command = 'glassSaved' then
+    ReloadLists(ItemID, SelectedFilmID(dmCinema.tblGenreFilms),
+      Format('Фильм сохранён, код %d', [ItemID]))
   else if Command = 'add' then AddCatalogFilm(FMainCatalog)
+  else if Command = 'addInGenre' then RunCard(FMainCatalog, True, ItemID)
   else if (Command = 'edit') or (Command = 'delete') then
   begin
     Rows := CurrentFilms;
-    if Rows.IsEmpty or not Rows.Locate('id', FilmID, []) then
+    if Rows.IsEmpty or not Rows.Locate('id', ItemID, []) then
       raise Exception.Create('Фильм отсутствует в текущей выборке.');
-    if SelectedFilmID(Rows) <> FilmID then
+    if SelectedFilmID(Rows) <> ItemID then
       raise Exception.Create('Не удалось выбрать указанный фильм.');
     if Command = 'edit' then OpenCard(FMainCatalog)
     else DeleteCatalogFilm(FMainCatalog);
@@ -532,7 +608,7 @@ begin
   if pages.ActivePage = Tab then Exit;
   pages.ActivePage := Tab;
   // Программный переход должен выполнять те же действия, что и щелчок.
-  PageChanged(pages);
+  if Assigned(pages.OnChange) then pages.OnChange(pages) else PageChanged(pages);
 end;
 
 procedure TfrmMain.OpenNamedTab(const ACaption: string);
@@ -1275,7 +1351,7 @@ begin
 end;
 
 // Для новой записи на вкладке жанров заранее выбираем текущий жанр.
-procedure TfrmMain.RunCard(Sender: TObject; Adding: Boolean);
+procedure TfrmMain.RunCard(Sender: TObject; Adding: Boolean; InitialGenreID: Integer);
 var
   Rows: TDataSet;
   ID, GenreID, AllID, DetailID: Integer;
@@ -1288,7 +1364,9 @@ begin
   ID := 0;
   if Adding then
   begin
-    if (Rows = dmCinema.tblGenreFilms) and not chkAllFilms.Checked
+    if InitialGenreID > 0 then
+      GenreID := InitialGenreID
+    else if (Rows = dmCinema.tblGenreFilms) and not chkAllFilms.Checked
       and not dmCinema.tblGenres.IsEmpty then
       GenreID := dmCinema.tblGenres.FieldByName('id').AsInteger;
   end
@@ -1426,6 +1504,55 @@ end;
 
 // Форма переводит текст в числа. Допустимые значения проверяет TFilm.
 // Владельцем созданного фильма становится вызывающий метод.
+function TfrmMain.GlassPractice(const Op: string; Args: TJSONObject): string;
+var
+  Item: TCatalogItem;
+  Y, Minutes: Integer;
+  TitleText, DirectorText, ScoreText: string;
+  Score: Double;
+  Settings: TFormatSettings;
+begin
+  if Op = 'clear' then
+    memFilms.Clear
+  else if Op = 'examples' then
+    btnLoadExamplesClick(nil)
+  else if (Op = 'film') or (Op = 'genre') then
+  begin
+    if Op = 'genre' then
+      Item := TGenre.Create(Args.GetValue<string>('name', ''))
+    else
+    begin
+      TitleText := Args.GetValue<string>('title', '');
+      DirectorText := Args.GetValue<string>('director', '');
+      if not TryStrToInt(Trim(Args.GetValue<string>('year', '')), Y) then
+        raise ECatalogValidation.Create('Введите год выпуска целым числом.');
+      if not TryStrToInt(Trim(Args.GetValue<string>('duration', '')), Minutes) then
+        raise ECatalogValidation.Create('Введите длительность целым числом.');
+      ScoreText := Trim(Args.GetValue<string>('rating', ''));
+      if ScoreText = '' then
+        Item := TFilm.Create(TitleText, DirectorText, Y, Minutes)
+      else
+      begin
+        Settings := TFormatSettings.Create;
+        Settings.DecimalSeparator := '.';
+        Settings.ThousandSeparator := #0;
+        ScoreText := StringReplace(ScoreText, ',', '.', [rfReplaceAll]);
+        if not TryStrToFloat(ScoreText, Score, Settings) then
+          raise ECatalogValidation.Create('Проверьте рейтинг или оставьте поле пустым.');
+        Item := TFilm.Create(TitleText, DirectorText, Y, Minutes, Score);
+      end;
+    end;
+    try
+      ShowItem(Item);
+    finally
+      Item.Free;
+    end;
+  end
+  else if Op <> 'read' then
+    raise Exception.Create('Неизвестная команда практики.');
+  Result := memFilms.Text;
+end;
+
 function TfrmMain.ReadFilm: TFilm;
 var
   ReleaseYear, Duration: Integer;

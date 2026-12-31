@@ -1,0 +1,1 @@
+﻿UPDATE [Films] SET [trailer_url]='https://www.youtube.com/watch?v=-RiD3r164bo' WHERE [id]=3 AND [title]='Дьявол носит Prada 2' AND [release_year]=2026 AND ([trailer_url] IS NULL OR [trailer_url]='');

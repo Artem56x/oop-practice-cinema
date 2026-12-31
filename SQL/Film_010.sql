@@ -1,0 +1,1 @@
+﻿UPDATE [Films] SET [trailer_url]='https://www.youtube.com/watch?v=fS35YSjopjE' WHERE [id]=10 AND [title]='Голодные игры: Рассвет жатвы' AND [release_year]=2026 AND ([trailer_url] IS NULL OR [trailer_url]='');

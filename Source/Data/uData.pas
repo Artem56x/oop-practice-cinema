@@ -41,6 +41,8 @@ type
     procedure SavePath(const FileName: string);
     procedure Connect(const FileName: string);
     procedure ShowAllFilms;
+    procedure ChangeGenre(const Operation: string; AID: Integer;
+      const OldName, ProposedName: string);
     procedure GenreChoices(Items: TStrings);
     procedure FilterFilms(const AField, AText: string; const F: TFilmFilter);
     procedure OpenCatalog;
@@ -52,7 +54,7 @@ var
 
 implementation
 
-uses System.IniFiles;
+uses System.IniFiles, uClasses;
 
 {$R *.dfm}
 
@@ -391,6 +393,93 @@ begin
   FSearch.Filter := F.LocalExpr;
   FSearch.Filtered := F.LocalExpr <> '';
   dsFilms.DataSet := FSearch;
+end;
+
+// Изменяем только справочник. Запросы выполняются на рабочем подключении.
+// При переименовании первичный ключ остаётся тем же.
+procedure TdmCinema.ChangeGenre(const Operation: string; AID: Integer;
+  const OldName, ProposedName: string);
+var
+  Q: TADOQuery;
+  Item: TGenre;
+  NewName: string;
+  Used: Integer;
+begin
+  if (Operation <> 'create') and (Operation <> 'rename') and
+     (Operation <> 'delete') then
+    raise ECatalogValidation.Create('Неизвестная операция с жанром.');
+  if (Operation = 'create') and (AID <> 0) then
+    raise ECatalogValidation.Create('Неверный код нового жанра.');
+  if (Operation <> 'create') and ((AID <= 0) or (Trim(OldName) = '')) then
+    raise ECatalogValidation.Create('Выберите жанр.');
+  NewName := '';
+  if Operation <> 'delete' then
+  begin
+    Item := TGenre.Create(ProposedName);
+    try
+      NewName := Item.GenreName;
+    finally
+      Item.Free;
+    end;
+    if (Pos(#13, NewName) > 0) or (Pos(#10, NewName) > 0) or
+       (Pos(#0, NewName) > 0) then
+      raise ECatalogValidation.Create('Введите название в одну строку.');
+  end;
+  Q := TADOQuery.Create(nil);
+  try
+    Q.Connection := conCinema;
+    Q.SQL.Text := 'SELECT [id], [genre_name] FROM [Genres]';
+    Q.Open;
+    if Operation <> 'create' then
+    begin
+      if not Q.Locate('id', AID, []) then
+        raise ECatalogValidation.Create('Жанр уже удалён. Обновите справочник.');
+      if Q.FieldByName('genre_name').AsString <> OldName then
+        raise ECatalogValidation.Create('Жанр изменён в другом окне. Обновите справочник.');
+    end;
+    if Operation <> 'delete' then
+    begin
+      Q.First;
+      while not Q.Eof do
+      begin
+        if (Q.FieldByName('id').AsInteger <> AID) and
+           SameText(Trim(Q.FieldByName('genre_name').AsString), NewName) then
+          raise ECatalogValidation.Create('Жанр с таким названием уже существует.');
+        Q.Next;
+      end;
+    end;
+    Q.Close;
+    if Operation = 'create' then
+      Q.SQL.Text := 'INSERT INTO [Genres] ([genre_name]) VALUES (:pNew)'
+    else if Operation = 'rename' then
+      Q.SQL.Text := 'UPDATE [Genres] SET [genre_name] = :pNew ' +
+        'WHERE [id] = :pID AND [genre_name] = :pOld'
+    else
+    begin
+      // Проверяем всю таблицу, даже если в каталоге включён фильтр.
+      Q.SQL.Text := 'SELECT Count(*) AS [uses_total] FROM [Films] WHERE [genre_id] = :pUsed';
+      Q.Parameters.ParamByName('pUsed').Value := AID;
+      Q.Open;
+      Used := Q.FieldByName('uses_total').AsInteger;
+      Q.Close;
+      if Used > 0 then
+        raise ECatalogValidation.CreateFmt('Жанр используется. Связанных фильмов — %d. Сначала смените их жанр.', [Used]);
+      // Повторяем условие в самом DELETE на случай добавления фильма между запросами.
+      Q.SQL.Text := 'DELETE FROM [Genres] WHERE [id] = :pID AND [genre_name] = :pOld ' +
+        'AND NOT EXISTS (SELECT * FROM [Films] WHERE [genre_id] = :pUsed)';
+    end;
+    if Operation <> 'delete' then Q.Parameters.ParamByName('pNew').Value := NewName;
+    if Operation <> 'create' then
+    begin
+      Q.Parameters.ParamByName('pID').Value := AID;
+      Q.Parameters.ParamByName('pOld').Value := OldName;
+    end;
+    if Operation = 'delete' then Q.Parameters.ParamByName('pUsed').Value := AID;
+    if Q.ExecSQL = 0 then
+      raise ECatalogValidation.Create('Данные изменились. Обновите справочник и проверьте жанр.');
+  finally
+    Q.Free;
+  end;
 end;
 
 end.

@@ -1,0 +1,1 @@
+﻿UPDATE [Films] SET [trailer_url]='https://www.youtube.com/watch?v=3fLCdIYShEQ' WHERE [id]=20 AND [title]='Грозовой перевал' AND [release_year]=2026 AND ([trailer_url] IS NULL OR [trailer_url]='');

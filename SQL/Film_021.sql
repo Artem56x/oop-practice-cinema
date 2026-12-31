@@ -1,0 +1,1 @@
+﻿UPDATE [Films] SET [trailer_url]='https://www.youtube.com/watch?v=PypDSyIRRSs' WHERE [id]=21 AND [title]='Прыгуны' AND [release_year]=2026 AND ([trailer_url] IS NULL OR [trailer_url]='');

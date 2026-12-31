@@ -131,15 +131,7 @@
         <DelphiCompile Include="$(MainSource)">
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
-        <DCCReference Include="Source\Data\uQueries.pas"/>
-        <DCCReference Include="Source\Frames\uQueriesFrame.pas"/>
-        <DCCReference Include="Source\Data\uData.pas">
-            <Form>dmCinema</Form>
-            <FormType>dfm</FormType>
-            <DesignClass>TDataModule</DesignClass>
-        </DCCReference>
         <DCCReference Include="Source\Forms\uAbout.pas"/>
-        <DCCReference Include="Source\Forms\uCinemaGlass.pas"/>
         <DCCReference Include="Source\Forms\uCinemaMenu.pas"/>
         <DCCReference Include="Source\Services\uReportService.pas"/>
         <DCCReference Include="Source\Services\uExportService.pas"/>
@@ -148,6 +140,13 @@
             <Form>AnalyticsFrame</Form>
             <FormType>dfm</FormType>
             <DesignClass>TFrame</DesignClass>
+        </DCCReference>
+        <DCCReference Include="Source\Data\uQueries.pas"/>
+        <DCCReference Include="Source\Frames\uQueriesFrame.pas"/>
+        <DCCReference Include="Source\Data\uData.pas">
+            <Form>dmCinema</Form>
+            <FormType>dfm</FormType>
+            <DesignClass>TDataModule</DesignClass>
         </DCCReference>
         <DCCReference Include="Source\Frames\uCatalogFrame.pas">
             <Form>CatalogFrame</Form>
@@ -160,11 +159,14 @@
             <Form>frmFilmCard</Form>
             <FormType>dfm</FormType>
         </DCCReference>
+        <DCCReference Include="Source\Forms\uCinemaGlass.pas"/>
         <DCCReference Include="Source\Forms\uMain.pas">
             <Form>frmMain</Form>
             <FormType>dfm</FormType>
         </DCCReference>
         <DCCReference Include="Source\Models\uClasses.pas"/>
+        <DCCReference Include="Source\Services\uTrailerService.pas"/>
+        <DCCReference Include="Source\Services\uTrailerServer.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>
@@ -190,6 +192,18 @@
                 <DeployFile LocalName="Win32\Debug\Practice.exe" Configuration="Debug" Class="ProjectOutput">
                     <Platform Name="Win32">
                         <RemoteName>Practice.exe</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="Win64\Debug\Practice.exe" Configuration="Debug" Class="ProjectOutput">
+                    <Platform Name="Win64">
+                        <RemoteName>Practice.exe</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="Win64\Debug\Practice.rsm" Configuration="Debug" Class="DebugSymbols">
+                    <Platform Name="Win64">
+                        <RemoteName>Practice.rsm</RemoteName>
                         <Overwrite>true</Overwrite>
                     </Platform>
                 </DeployFile>

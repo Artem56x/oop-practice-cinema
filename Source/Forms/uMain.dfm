@@ -41,6 +41,15 @@ object frmMain: TfrmMain
     end
     object tabGenres: TTabSheet
       Caption = #1046#1072#1085#1088#1099
+      object splGenres: TSplitter
+        Left = 288
+        Top = 44
+        Width = 6
+        Height = 554
+        AutoSnap = False
+        MinSize = 276
+        ResizeStyle = rsUpdate
+      end
       object pnlFilter: TPanel
         Left = 0
         Top = 0
@@ -52,6 +61,8 @@ object frmMain: TfrmMain
         object lblFilmCount: TLabel
           Left = 306
           Top = 14
+          Width = 9
+          Height = 15
           Caption = '...'
         end
         object chkAllFilms: TCheckBox
@@ -59,7 +70,7 @@ object frmMain: TfrmMain
           Top = 12
           Width = 200
           Height = 20
-          Caption = #1042#1089#1077#32#1092#1080#1083#1100#1084#1099
+          Caption = #1042#1089#1077' '#1092#1080#1083#1100#1084#1099
           TabOrder = 0
           OnClick = chkAllFilmsClick
         end
@@ -73,15 +84,6 @@ object frmMain: TfrmMain
         BevelOuter = bvNone
         Constraints.MinWidth = 276
         TabOrder = 1
-      end
-      object splGenres: TSplitter
-        Left = 288
-        Top = 44
-        Width = 6
-        Height = 554
-        AutoSnap = False
-        MinSize = 276
-        ResizeStyle = rsUpdate
       end
       object pnlGenreFilms: TPanel
         Left = 294

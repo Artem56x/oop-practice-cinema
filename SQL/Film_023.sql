@@ -1,0 +1,1 @@
+﻿UPDATE [Films] SET [trailer_url]='https://www.youtube.com/watch?v=FdL2GorGdKc' WHERE [id]=23 AND [title]='Супер Марио: Галактическое кино' AND [release_year]=2026 AND ([trailer_url] IS NULL OR [trailer_url]='');

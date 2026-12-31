@@ -17,7 +17,9 @@ uses
   uFilmCard in 'Source\Forms\uFilmCard.pas' {frmFilmCard},
   uCinemaGlass in 'Source\Forms\uCinemaGlass.pas',
   uMain in 'Source\Forms\uMain.pas' {frmMain},
-  uClasses in 'Source\Models\uClasses.pas';
+  uClasses in 'Source\Models\uClasses.pas',
+  uTrailerService in 'Source\Services\uTrailerService.pas',
+  uTrailerServer in 'Source\Services\uTrailerServer.pas';
 
 {$R *.res}
 
@@ -28,7 +30,7 @@ begin
   try
     ShowCinemaSplash;
     Application.CreateForm(TdmCinema, dmCinema);
-    Application.CreateForm(TfrmMain, frmMain);
+  Application.CreateForm(TfrmMain, frmMain);
   finally
     HideCinemaSplash;
   end;

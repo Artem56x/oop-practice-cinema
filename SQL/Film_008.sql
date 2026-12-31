@@ -1,0 +1,1 @@
+﻿UPDATE [Films] SET [trailer_url]='https://www.youtube.com/watch?v=P3uI5sLosKU' WHERE [id]=8 AND [title]='Человек-паук: Новый день' AND [release_year]=2026 AND ([trailer_url] IS NULL OR [trailer_url]='');

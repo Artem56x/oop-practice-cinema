@@ -1,0 +1,1 @@
+﻿UPDATE [Films] SET [trailer_url]='https://www.youtube.com/watch?v=IHWlvwu8t1w' WHERE [id]=4 AND [title]='Мандалорец и Грогу' AND [release_year]=2026 AND ([trailer_url] IS NULL OR [trailer_url]='');

@@ -1,0 +1,6 @@
+# Trailer videos
+Trailers/*
+!Trailers/.gitkeep
+
+# Database backup
+DB/base_before_trailers.accdb

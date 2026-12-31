@@ -1,0 +1,1 @@
+﻿UPDATE [Films] SET [trailer_url]='https://www.youtube.com/watch?v=irVNGjRFZGk' WHERE [id]=12 AND [title]='Мстители: Судный день' AND [release_year]=2026 AND ([trailer_url] IS NULL OR [trailer_url]='');

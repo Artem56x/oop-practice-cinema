@@ -1,0 +1,1 @@
+﻿UPDATE [Films] SET [trailer_url]='https://www.youtube.com/watch?v=X6WHeELjKoM' WHERE [id]=15 AND [title]='Джуманджи: Открытый мир' AND [release_year]=2026 AND ([trailer_url] IS NULL OR [trailer_url]='');

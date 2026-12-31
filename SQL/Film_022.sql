@@ -1,0 +1,1 @@
+﻿UPDATE [Films] SET [trailer_url]='https://www.youtube.com/watch?v=m08TxIsFTRI' WHERE [id]=22 AND [title]='Проект «Аве Мария»' AND [release_year]=2026 AND ([trailer_url] IS NULL OR [trailer_url]='');

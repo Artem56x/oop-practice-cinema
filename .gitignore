@@ -37,3 +37,33 @@ Backups/
 Config/settings.ini
 # Учебная копия базы данных
 DB/study.accdb
+
+
+# Cinema Glass - Local trailers
+Trailers/*.mp4
+Trailers/*.webm
+Trailers/*.mov
+
+# Database backups
+DB/base_before_trailers.accdb
+
+# Temporary installers
+Desk-Update/
+Install-Desk.cmd
+Install-Desk.ps1
+
+# Local utilities
+Cinema-YouTube.html
+Синопсисы.html
+
+# Generated reports
+Report/*.html
+Report/*.csv
+Report/*.xlsx
+Report/*.txt
+
+# Application logs
+*.log
+
+# WebView2 cache
+*.WebView2/

@@ -1,0 +1,1 @@
+﻿UPDATE [Films] SET [trailer_url]='https://www.youtube.com/watch?v=NdvqHc56lE0' WHERE [id]=13 AND [title]='Дюна: Часть третья' AND [release_year]=2026 AND ([trailer_url] IS NULL OR [trailer_url]='');

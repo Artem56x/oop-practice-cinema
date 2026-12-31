@@ -1,0 +1,1 @@
+﻿UPDATE [Films] SET [trailer_url]='https://www.youtube.com/watch?v=EOwTdTZA8D8' WHERE [id]=17 AND [title]='28 лет спустя: Храм костей' AND [release_year]=2026 AND ([trailer_url] IS NULL OR [trailer_url]='');

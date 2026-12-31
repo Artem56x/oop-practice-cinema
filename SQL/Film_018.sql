@@ -1,0 +1,1 @@
+﻿UPDATE [Films] SET [trailer_url]='https://www.youtube.com/watch?v=H8ieN10lX40' WHERE [id]=18 AND [title]='Гренландия 2: Миграция' AND [release_year]=2026 AND ([trailer_url] IS NULL OR [trailer_url]='');

@@ -1,0 +1,1 @@
+﻿UPDATE [Films] SET [trailer_url]='https://www.youtube.com/watch?v=UJrghaPJ0RY' WHERE [id]=19 AND [title]='Крик 7' AND [release_year]=2026 AND ([trailer_url] IS NULL OR [trailer_url]='');

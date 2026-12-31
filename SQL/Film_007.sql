@@ -1,0 +1,1 @@
+﻿UPDATE [Films] SET [trailer_url]='https://www.youtube.com/watch?v=TaaDkbG3I7g' WHERE [id]=7 AND [title]='Обсессия' AND [release_year]=2026 AND ([trailer_url] IS NULL OR [trailer_url]='');
