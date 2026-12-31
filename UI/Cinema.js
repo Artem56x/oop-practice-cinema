@@ -1306,7 +1306,7 @@ function setPrefs(raw,first){
 }
 let aboutOpen=false;
 function aboutInfo(){
- const version=String(state.appVersion||'0.9.0');
+ const version=String(state.appVersion||'1.0.0');
  const author='Дудник Артём Сергеевич', group='ВТГК · 24-ИС-1 · 2026';
  const tech=['Delphi 12','VCL','ADO','Microsoft Access','WebView2','Win64'];
  const matches=canon(['О программе','Cinema 2.0 Glass Edition','Автор','Версия',author,group,version,...tech].join(' ')).includes(canon(prefSearch));

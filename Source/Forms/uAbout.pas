@@ -7,7 +7,7 @@ uses
 
 const
   CinemaTitle = 'Cinema 2.0';
-  CinemaVersion = '0.9.0';
+  CinemaVersion = '1.0.0';
 
 type
   TfrmAbout = class(TForm)
