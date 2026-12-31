@@ -11,9 +11,9 @@
 
 Один каталог для двух задач. В **Glass** можно выбрать фильм по постеру, прочитать синопсис и посмотреть трейлер. В **Desk** удобно сравнить записи и обновить данные. Изменения сохраняются в общей базе Microsoft Access.
 
-[Релиз v1.0.0](https://github.com/Artem56x/oop-practice-cinema/releases/tag/v1.0.0) · [Сборка](#запуск-из-исходников) · [Документация](docs/README.md) · [Руководство](docs/GUIDE.md) · [История изменений](CHANGELOG.md)
+[Релиз v1.0.0](https://github.com/Artem56x/oop-practice-cinema/releases/tag/v1.0.0) · [Галерея](#галерея) · [Сборка](#запуск-из-исходников) · [Документация](docs/README.md) · [Руководство](docs/GUIDE.md) · [История изменений](CHANGELOG.md)
 
-![Демонстрация каталога Glass с поиском и постерами](docs/showcase/capfilms.png)
+[![Главная Glass с трейлером, рейтингами и коллекцией](docs/showcase/glass-home.webp)](docs/showcase/glass-home.webp)
 
 ## Glass и Desk
 
@@ -23,7 +23,7 @@
 | Карточка | Синопсис, трейлер и подборка по жанру | Двойной щелчок по строке открывает форму редактирования |
 | Запуск | Требует WebView2 и загрузчик x64 | Доступен и без WebView2 |
 
-Переключатель режима находится в верхнем меню. Для проверки откройте фильм в Glass, запомните его рейтинг и найдите ту же запись в Desk.
+Режим можно сменить в верхнем меню.
 
 ## Возможности
 
@@ -35,11 +35,33 @@
 | Подготовить отчёт | Выберите один из восьми отчётов или экспортируйте выборку в Excel, CSV или TXT. |
 | Изучить SQL | Проверьте запросы на учебной копии базы. |
 
-### Демонстрация интерфейса Glass
+## Галерея
+
+**«Человек-паук: Новый день» в двух режимах.** В Glass длительность показана как 2 ч 25 мин. В редакторе Desk та же запись содержит 145 минут. Нажмите на любой снимок, чтобы рассмотреть детали.
+
+| Glass · просмотр и трейлер | Desk · редактирование |
+| :---: | :---: |
+| [![Карточка фильма в Glass](docs/showcase/glass-card.webp)](docs/showcase/glass-card.webp) | [![Редактор фильма в Desk](docs/showcase/desk-edit.webp)](docs/showcase/desk-edit.webp) |
+
+<details open>
+<summary><strong>Desk Edition · фильмотека</strong></summary>
+
+Выберите строку, чтобы увидеть постер и параметры фильма справа. Двойной щелчок открывает редактор.
+
+[![Таблица Desk с выбранным фильмом и панелью просмотра](docs/showcase/desk-library.webp)](docs/showcase/desk-library.webp)
+
+</details>
+
+<details>
+<summary><strong>Glass Edition · каталог, жанры, аналитика и SQL</strong></summary>
+
+[![Каталог фильмов Glass](docs/showcase/capfilms.png)](docs/showcase/capfilms.png)
 
 | Жанры | Аналитика | SQL-запросы |
 | --- | --- | --- |
 | [![Жанры](docs/showcase/capgenres.png)](docs/showcase/capgenres.png) | [![Аналитика](docs/showcase/capreports.png)](docs/showcase/capreports.png) | [![SQL](docs/showcase/capsql.png)](docs/showcase/capsql.png) |
+
+</details>
 
 ## Архитектура
 
