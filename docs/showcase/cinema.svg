@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="284" viewBox="0 0 1200 284" role="img" aria-label="Cinema 2.0 · Glass and Desk Edition">
+<defs>
+<linearGradient id="bg" x2="1" y2=".45"><stop stop-color="#103745"/><stop offset=".55" stop-color="#111828"/><stop offset="1" stop-color="#38203e"/></linearGradient>
+<linearGradient id="ice" x2="1" y2="1"><stop stop-color="#6fffdc"/><stop offset="1" stop-color="#99bfff"/></linearGradient>
+<linearGradient id="panel" x2=".6" y2="1"><stop stop-color="#fff" stop-opacity=".19"/><stop offset="1" stop-color="#fff" stop-opacity=".02"/></linearGradient>
+</defs>
+<rect width="1200" height="284" rx="25" fill="url(#bg)"/>
+<g font-family="Segoe UI,Arial,sans-serif">
+<text x="64" y="69" fill="#85ebd9" font-weight="bold" font-size="19" letter-spacing="5">КАТАЛОГ ФИЛЬМОВ</text>
+<text x="58" y="168" fill="white" font-weight="bold" font-size="98" letter-spacing="-4">Cinema <tspan fill="url(#ice)">2.0</tspan></text>
+<text x="63" y="227" fill="#cfdbeb" font-size="32" letter-spacing="1">Glass &amp; Desk Edition</text>
+</g>
+<g fill="url(#panel)" stroke="#e6faff" stroke-opacity=".42" stroke-width="2">
+<rect x="756" y="56" width="250" height="166" rx="24" transform="rotate(-15 881 139)"/>
+<rect x="832" y="54" width="250" height="166" rx="24" transform="rotate(13 957 137)"/>
+<rect x="791" y="62" width="250" height="166" rx="24"/>
+</g>
+<path fill="url(#ice)" d="M893 104 Q886 100 886 110 V180 Q886 190 895 185 L958 150 Q967 145 958 140Z"/>
+</svg>

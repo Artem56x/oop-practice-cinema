@@ -1,10 +1,29 @@
-# Cinema 2.0 · Glass & Desk Edition
+![Cinema 2.0 · Glass & Desk Edition](docs/showcase/cinema.svg)
 
-**Каталог фильмов для Windows с двумя интерфейсами и общей базой данных.** В Glass можно выбрать фильм по постеру и посмотреть трейлер. В Desk удобно сравнивать записи, исправлять данные и готовить отчёты.
+[![Релиз](https://img.shields.io/github/v/release/Artem56x/oop-practice-cinema?label=release&color=57d5bf)](https://github.com/Artem56x/oop-practice-cinema/releases/latest)
+![Delphi 12](https://img.shields.io/badge/Delphi-12-c94b62)
+![Windows x64](https://img.shields.io/badge/Windows-x64-4285d4)
+![WebView2](https://img.shields.io/badge/Glass-WebView2-319c96)
+![VCL](https://img.shields.io/badge/Desk-VCL-8571c8)
+![Access](https://img.shields.io/badge/ADO-MS_Access-a83854)
+
+# Cinema 2.0
+
+Один каталог для двух задач. В **Glass** можно выбрать фильм по постеру, прочитать синопсис и посмотреть трейлер. В **Desk** удобно сравнить записи и обновить данные. Изменения сохраняются в общей базе Microsoft Access.
 
 [Релиз v1.0.0](https://github.com/Artem56x/oop-practice-cinema/releases/tag/v1.0.0) · [Сборка](#запуск-из-исходников) · [Документация](docs/README.md) · [Руководство](docs/GUIDE.md) · [История изменений](CHANGELOG.md)
 
 ![Демонстрация каталога Glass с поиском и постерами](docs/showcase/capfilms.png)
+
+## Glass и Desk
+
+| | Glass | Desk |
+| --- | --- | --- |
+| Просмотр | Баннер с трейлером, постеры и избранное | Таблица с сортировкой и панель выбранного фильма |
+| Карточка | Синопсис, трейлер и подборка по жанру | Двойной щелчок по строке открывает форму редактирования |
+| Запуск | Требует WebView2 и загрузчик x64 | Доступен и без WebView2 |
+
+Переключатель режима находится в верхнем меню. Для проверки откройте фильм в Glass, запомните его рейтинг и найдите ту же запись в Desk.
 
 ## Возможности
 
@@ -24,9 +43,26 @@
 
 ## Архитектура
 
-Приложение написано на Object Pascal. Табличный режим использует VCL, а Glass отображает HTML, CSS и JavaScript через WebView2. Оба интерфейса работают с Microsoft Access через ADO.
+Оба интерфейса передают действия пользователя приложению на Object Pascal. Delphi выполняет запросы через ADO. Встроенная страница Glass обменивается сообщениями с Delphi через WebView2.
 
-[Формы](Source/Forms/) · [Данные](Source/Data/) · [Сервисы](Source/Services/) · [Интерфейс Glass](UI/) · [Тесты](Tests/)
+```mermaid
+flowchart LR
+    G["Glass · HTML / JS"] <-->|WebView2| P["Delphi 12"]
+    D["Desk · VCL"] <--> P
+    P <-->|ADO| B[("Access · base.accdb")]
+    P --> R["Отчёты и экспорт"]
+```
+
+### Где искать код
+
+| Каталог | Назначение |
+| --- | --- |
+| [Source/Forms](Source/Forms/) и [Source/Frames](Source/Frames/) | Окна приложения и разделы табличного режима |
+| [UI](UI/) | Разметка и логика Glass |
+| [Source/Data](Source/Data/) | Подключение к базе и SQL-запросы |
+| [Source/Services](Source/Services/) | Трейлеры, аналитика, отчёты и экспорт |
+| [Tests](Tests/) | Проверка работы с трейлерами |
+| [docs](docs/README.md) | Руководство, уроки и описания выпусков |
 
 ## Запуск из исходников
 
@@ -47,6 +83,13 @@ Set-Location Cinema
 3. Сверьте путь в строке состояния. В исходном наборе 21 фильм и 9 жанров. В папке `Photo` находится 21 постер.
 
 Локальные видео из папки `Trailers` в репозиторий не входят. Для просмотра по ссылкам YouTube нужен интернет.
+
+## Разработка
+
+[![Последний коммит](https://img.shields.io/github/last-commit/Artem56x/oop-practice-cinema?label=last%20commit)](https://github.com/Artem56x/oop-practice-cinema/commits/design/glass/)
+![Размер репозитория](https://img.shields.io/github/repo-size/Artem56x/oop-practice-cinema?label=repo%20size)
+
+[План развития](docs/ROADMAP.md) · [Материалы практики](docs/lessons/) · [Описание v1.0.0](docs/releases/RELEASE-v1.0.0.md)
 
 ## Автор
 
