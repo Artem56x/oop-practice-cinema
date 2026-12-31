@@ -2,7 +2,7 @@
 
 **Каталог фильмов для Windows с двумя интерфейсами и общей базой данных.** В Glass можно выбрать фильм по постеру и посмотреть трейлер. В Desk удобно сравнивать записи, исправлять данные и готовить отчёты.
 
-[Релиз v1.0.0](https://github.com/Artem56x/oop-practice-cinema/releases/tag/v1.0.0) · [Сборка](#запуск-из-исходников) · [Руководство](GUIDE.md) · [История изменений](CHANGELOG.md)
+[Релиз v1.0.0](https://github.com/Artem56x/oop-practice-cinema/releases/tag/v1.0.0) · [Сборка](#запуск-из-исходников) · [Документация](docs/README.md) · [Руководство](docs/GUIDE.md) · [История изменений](CHANGELOG.md)
 
 ![Демонстрация каталога Glass с поиском и постерами](docs/showcase/capfilms.png)
 
