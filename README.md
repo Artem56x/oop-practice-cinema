@@ -7,19 +7,13 @@
 ![VCL](https://img.shields.io/badge/Desk-VCL-8571c8)
 ![Access](https://img.shields.io/badge/ADO-MS_Access-a83854)
 
-# Cinema 2.0
+# Cinema Studio · Glass & Desk
 
 Один каталог для двух задач. В **Glass** можно выбрать фильм по постеру, прочитать синопсис и посмотреть трейлер. В **Desk** удобно сравнить записи и обновить данные. Изменения сохраняются в общей базе Microsoft Access.
 
-[Релиз v1.0.0](https://github.com/Artem56x/oop-practice-cinema/releases/tag/v1.0.0) · [Галерея](#галерея) · [Сборка](#запуск-из-исходников) · [Документация](docs/README.md) · [Руководство](docs/GUIDE.md) · [История изменений](CHANGELOG.md)
+[Скачать v1.0.0](https://github.com/Artem56x/oop-practice-cinema/releases/tag/v1.0.0) · [Галерея](#галерея) · [Сборка](#запуск-из-исходников) · [Документация](docs/README.md) · [Руководство](docs/GUIDE.md) · [История изменений](CHANGELOG.md)
 
-[![Главная Glass с трейлером, рейтингами и коллекцией](docs/showcase/glass-home.webp)](docs/showcase/glass-home.webp)
-
-## Обновление Cinema Studio
-
-В Glass переключатель внизу левой панели открывает инструменты управления. В этом режиме значок таблицы ведёт в Desk. Для возврата выберите «Кинотеатр». Светлую или тёмную тему Desk можно выбрать под кнопкой «Все команды».
-
-Фоны находятся в [Backdrops](Backdrops/). Имя файла соответствует номеру фильма, например `film_003.jpg`. [Источники изображений](Backdrops/Sources.txt). Галерея ниже показывает предыдущую версию интерфейса.
+[![Glass — поиск и подборка новинок на главной странице](docs/showcase/studio-glass.webp)](docs/showcase/studio-glass.webp)
 
 ## Glass и Desk
 
@@ -29,7 +23,7 @@
 | Карточка | Синопсис, трейлер и подборка по жанру | Двойной щелчок по строке открывает форму редактирования |
 | Запуск | Требует WebView2 и загрузчик x64 | Доступен и без WebView2 |
 
-Режим можно сменить в верхнем меню.
+Для запуска сразу в Desk используйте `Practice.exe -classic`.
 
 ## Возможности
 
@@ -42,6 +36,15 @@
 | Изучить SQL | Проверьте запросы на учебной копии базы. |
 
 ## Галерея
+
+### Cinema Desk · светлая тема
+
+[![Таблица фильмов с панелью выбранного фильма в светлой теме](docs/showcase/studio-desk.webp)](docs/showcase/studio-desk.webp)
+
+Выберите строку, чтобы увидеть постер и сведения о фильме справа. Двойной щелчок открывает редактор. Нажмите «Скрыть постер», чтобы освободить место для столбцов.
+
+<details>
+<summary>Архив скриншотов v1.0.0</summary>
 
 **«Человек-паук: Новый день» в двух режимах.** В Glass длительность показана как 2 ч 25 мин. В редакторе Desk та же запись содержит 145 минут. Нажмите на любой снимок, чтобы рассмотреть детали.
 
@@ -66,6 +69,8 @@
 | Жанры | Аналитика | SQL-запросы |
 | --- | --- | --- |
 | [![Жанры](docs/showcase/capgenres.png)](docs/showcase/capgenres.png) | [![Аналитика](docs/showcase/capreports.png)](docs/showcase/capreports.png) | [![SQL](docs/showcase/capsql.png)](docs/showcase/capsql.png) |
+
+</details>
 
 </details>
 
