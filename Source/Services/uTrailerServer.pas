@@ -181,7 +181,11 @@ begin
   end;
   Attr := GetFileAttributes(PChar(Path));
   if (Attr and FILE_ATTRIBUTE_REPARSE_POINT) <> 0 then Exit;
-  if not SameText(ExtractFileExt(Path), '.mp4') then Exit;
+  if SameText(ExtractFileExt(Path), '.mp4') then Resp.ContentType := 'video/mp4'
+  else if SameText(ExtractFileExt(Path), '.jpg') or SameText(ExtractFileExt(Path), '.jpeg') then Resp.ContentType := 'image/jpeg'
+  else if SameText(ExtractFileExt(Path), '.png') then Resp.ContentType := 'image/png'
+  else if SameText(ExtractFileExt(Path), '.webp') then Resp.ContentType := 'image/webp'
+  else Exit;
   try
     Clip := TFileStream.Create(Path, fmOpenRead or fmShareDenyNone);
   except
@@ -192,7 +196,6 @@ begin
     if Size <= 0 then Exit;
     First := 0;
     Last := Size - 1;
-    Resp.ContentType := 'video/mp4';
     Resp.CustomHeaders.Values['Accept-Ranges'] := 'bytes';
     RangeText := Trim(Req.RawHeaders.Values['Range']);
     if RangeText <> '' then

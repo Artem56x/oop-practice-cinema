@@ -1,0 +1,64 @@
+﻿Горизонтальные изображения из TMDB. Права на изображения принадлежат их владельцам.
+
+film_003.jpg   Дьявол носит Prada 2   3840x2160
+https://image.tmdb.org/t/p/original/dRoFlUbH1l51ACmx5oPCI3jfvZq.jpg
+
+film_004.jpg   Мандалорец и Грогу   3840x2160
+https://image.tmdb.org/t/p/original/ysLlsAxwgNSxBWHCgTKJrmjxpRQ.jpg
+
+film_005.jpg   История игрушек 5   3840x2160
+https://image.tmdb.org/t/p/original/qjTqY5coNiz6sVtPng40IzltsoN.jpg
+
+film_006.jpg   Моана   3840x2160
+https://image.tmdb.org/t/p/original/c6BPbkO5Npt1OdwttAxCFo06wtH.jpg
+
+film_007.jpg   Обсессия   3840x2160
+https://image.tmdb.org/t/p/original/5lTZyuBTNOfawsfPT8Q0cIg6qAF.jpg
+
+film_008.jpg   Человек-паук: Новый день   3840x2160
+https://image.tmdb.org/t/p/original/r08LxMJCbf1SiJIWeyH9aJmdqwC.jpg
+
+film_009.jpg   Одиссея   3840x2160
+https://image.tmdb.org/t/p/original/iDiTY1wA35YWzTmXLTtqaxtN6tc.jpg
+
+film_010.jpg   Голодные игры: Рассвет жатвы   3840x2160
+https://image.tmdb.org/t/p/original/tiSGcP36GfjqEcyAO9nY4xJvlB1.jpg
+
+film_011.jpg   Мумия   3840x2160
+https://image.tmdb.org/t/p/original/wr8k3DsJvqlFeR3xE1xfIsasNUb.jpg
+
+film_012.jpg   Мстители: Судный день   3840x2160
+https://image.tmdb.org/t/p/original/tXNt66khUBZcusc22INKCeGRr4l.jpg
+
+film_013.jpg   Дюна: Часть третья   3840x2160
+https://image.tmdb.org/t/p/original/Ab0xvjvnZIbqKUItfX08jf1qH17.jpg
+
+film_014.jpg   Angry Birds 3 в кино   1920x1080
+https://image.tmdb.org/t/p/original/ieAytQ8YcWEZGQpbBy7vHVddwd.jpg
+
+film_015.jpg   Джуманджи: Открытый мир   3840x2160
+https://image.tmdb.org/t/p/original/a8xudyesPoFALJ7l56MY27MJivu.jpg
+
+film_016.jpg   Вервульф   3840x2160
+https://image.tmdb.org/t/p/original/1FJ1T657TcQFqavlf4blZayajOr.jpg
+
+film_017.jpg   28 лет спустя: Храм костей   3840x2160
+https://image.tmdb.org/t/p/original/hHDNOlATHhre4eZ7aYz5cdyJLik.jpg
+
+film_018.jpg   Гренландия 2: Миграция   3840x2160
+https://image.tmdb.org/t/p/original/cLFbDVfhllIMybpo2fkGNzehiQG.jpg
+
+film_019.jpg   Крик 7   3840x2160
+https://image.tmdb.org/t/p/original/3eUyLEF5M0ky3h6KJsWiWzaakB8.jpg
+
+film_020.jpg   Грозовой перевал   3840x2160
+https://image.tmdb.org/t/p/original/2KArIXEUQbLuCYPnvPfQAZqnHpg.jpg
+
+film_021.jpg   Прыгуны   3840x2160
+https://image.tmdb.org/t/p/original/u53UYu5XG2hNgWGvs3xGhAVzypl.jpg
+
+film_022.jpg   Проект «Аве Мария»   1920x1080
+https://image.tmdb.org/t/p/original/o8d54pvtPMYQdR5uPSYaMzKZJdB.jpg
+
+film_023.jpg   Супер Марио: Галактическое кино   3840x2160
+https://image.tmdb.org/t/p/original/kxQiIJ4gVcD3K6o14MJ72p5yRcE.jpg
