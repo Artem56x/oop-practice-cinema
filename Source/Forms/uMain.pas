@@ -45,6 +45,7 @@ type
   private
     FGlass: TGlassView;
     FGlassMenu: TMenuItem;
+    FDeskMenu: TMainMenu;
     FStartGlass: TTimer;
     FMainCatalog, FGenreCatalog: TCatalogFrame;
     FOnline: Boolean;
@@ -312,8 +313,9 @@ end;
 
 procedure TfrmMain.InstallGlass;
 begin
+  FDeskMenu := Self.Menu;
   FGlassMenu := TMenuItem.Create(Self.Menu);
-  FGlassMenu.Caption := 'Glass';
+  FGlassMenu.Caption := 'Кинотеатр';
   FGlassMenu.OnClick := ToggleGlass;
   Self.Menu.Items.Add(FGlassMenu);
   if FindCmdLineSwitch('classic', True) then Exit;
@@ -346,11 +348,12 @@ end;
 
 procedure TfrmMain.ClassicMode;
 begin
+  if Assigned(FDeskMenu) then Self.Menu := FDeskMenu;
   SetAboutVisible(True);
   if Assigned(FGlass) then FGlass.Pause;
   sbDatabase.Visible := True;
   CinemaDeskVisible(pages, True);
-  if Assigned(FGlassMenu) then FGlassMenu.Caption := 'Glass';
+  if Assigned(FGlassMenu) then FGlassMenu.Caption := 'Кинотеатр';
 end;
 
 procedure TfrmMain.ToggleGlass(Sender: TObject);
@@ -370,7 +373,7 @@ begin
     CinemaDeskVisible(pages, False);
     sbDatabase.Visible := False;
     SetAboutVisible(False);
-    FGlassMenu.Caption := 'Табличный режим';
+    Self.Menu := nil;
     if not Assigned(FGlass) then
     begin
       FGlass := TGlassView.Create(Self);

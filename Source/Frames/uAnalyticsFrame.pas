@@ -81,7 +81,7 @@ type
 
 implementation
 
-uses System.Math, Vcl.Dialogs;
+uses System.Math, Vcl.Dialogs, uCinemaDesk;
 
 {$R *.dfm}
 
@@ -92,8 +92,8 @@ const
     'Возрастные категории', 'Топ-10 режиссёров');
   Stats: array[0..3] of string = ('Фильмов', 'Жанров в справочнике',
     'Средний рейтинг', 'Средняя длительность');
-  Palette: array[0..8] of TColor = ($00D76946, $0098A326, $0059ADF4,
-    $00DB7296, $009279E4, $00DCAD58, $005DBAA6, $00BBA89F, $007DA1CC);
+  Palette: array[0..8] of TColor = ($00D1DC82, $00FFAAA7, $0087ACF9,
+    $00FFD28D, $00BF95ED, $007DD3EF, $00FFA2C4, $00BBA89F, $007DA1CC);
 
 function TAnalyticsFrame.Px(N: Integer): Integer;
 begin
@@ -151,10 +151,12 @@ var
     Result.Parent := Host;
     Result.BevelOuter := bvNone;
     Result.ParentBackground := False;
-    Result.Color := clWhite;
+    Result.Color := CinemaSurface;
     Result.Caption := '';
   end;
 begin
+  pnlBar.Color := CinemaSurface;
+  scrollCharts.Color := CinemaBase;
   FScope := TComboBox.Create(Self);
   FScope.Parent := pnlBar;
   FScope.Style := csDropDownList;
@@ -170,13 +172,13 @@ begin
   FScope.TabOrder := 0;
   FScope.OnChange := RefreshPage;
   FPage := PanelFor(scrollCharts);
-  FPage.Color := $00FAF6F4;
+  FPage.Color := CinemaBase;
   FPage.Left := 0;
   FPage.Top := 0;
   FStatus := TLabel.Create(Self);
   FStatus.Parent := FPage;
   FStatus.AutoSize := False;
-  FStatus.Font.Color := $00826859;
+  FStatus.Font.Color := CinemaMuted;
   for I := 0 to 3 do
   begin
     FCards[I] := PanelFor(FPage);
@@ -184,7 +186,7 @@ begin
     L.Parent := FCards[I];
     L.SetBounds(Px(10), Px(10), Px(150), Px(20));
     L.Font.Size := 9;
-    L.Font.Color := $00826859;
+    L.Font.Color := CinemaMuted;
     L.Caption := Stats[I];
     FValues[I] := TLabel.Create(Self);
     L := FValues[I];
@@ -192,7 +194,7 @@ begin
     L.SetBounds(Px(10), Px(33), Px(145), Px(34));
     L.Font.Size := 16;
     L.Font.Style := [fsBold];
-    L.Font.Color := $00854327;
+    L.Font.Color := CinemaAccent;
     L.Caption := '—';
   end;
   cbJump.Items.Add('К показателям');
@@ -206,12 +208,12 @@ begin
     L.Caption := cbJump.Items[I];
     L.Font.Size := 12;
     L.Font.Style := [fsBold];
-    L.Font.Color := $003E251A;
+    L.Font.Color := CinemaInk;
     FNotes[I] := TLabel.Create(Self);
     FNotes[I].Parent := FBlocks[I];
     FNotes[I].AutoSize := False;
     FNotes[I].WordWrap := True;
-    FNotes[I].Font.Color := $00826859;
+    FNotes[I].Font.Color := CinemaMuted;
     if I = 7 then
     begin
       FRing := TPaintBox.Create(Self);
@@ -226,7 +228,7 @@ begin
       Parent := FBlocks[I];
       View3D := False;
       BevelOuter := bvNone;
-      Color := clWhite;
+      Color := CinemaSurface;
       Title.Visible := False;
       Legend.Visible := False;
       if not (I in [3, 6]) then
@@ -483,11 +485,11 @@ begin
   W := Box.Width;
   H := Box.Height;
   C := Box.Canvas;
-  FillArea(0, 0, W, H, clWhite);
+  FillArea(0, 0, W, H, CinemaSurface);
   if (N = 0) or (W < 100) or (H < 50) then Exit;
   C.Font.Assign(Font);
   C.Font.Size := 9;
-  C.Font.Color := $003E251A;
+  C.Font.Color := CinemaInk;
   Gap := Px(6);
   TopValue := 1;
   Total := 0;
@@ -548,7 +550,7 @@ begin
       Y := CY - C.TextHeight('0') div 2;
       TextAt(0, Y, Items[I].Caption, L - Gap);
       BarW := Max(1, RowH div 4);
-      FillArea(L, CY - BarW, L + PlotWidth, CY + BarW, $00F7F3ED);
+      FillArea(L, CY - BarW, L + PlotWidth, CY + BarW, CinemaDivider);
       R := L + Round(PlotWidth * Items[I].Amount / TopValue);
       if R > L then FillArea(L, CY - BarW, R, CY + BarW, Items[I].Ink);
       if Index = 3 then S := FormatFloat('0.0', Items[I].Amount)
@@ -562,7 +564,7 @@ begin
   for K := 0 to 4 do
   begin
     Y := AxisY - K * (AxisY - Px(27)) div 4;
-    FillArea(0, Y, W, Y + 1, $00F0E8E2);
+    FillArea(0, Y, W, Y + 1, CinemaDivider);
   end;
   LastX := 0;
   LastY := 0;
@@ -774,7 +776,7 @@ begin
   if FBusy or (csDestroying in ComponentState) then Exit;
   if FData.FilmCount = 0 then Exit;
   C := FRing.Canvas;
-  C.Brush.Color := clWhite;
+  C.Brush.Color := CinemaSurface;
   C.FillRect(FRing.ClientRect);
   X := FRing.Width div 3;
   Y := FRing.Height div 2;
@@ -782,7 +784,7 @@ begin
   if R <= 0 then Exit;
   A := -Pi / 2;
   C.Font.Assign(Font);
-  C.Font.Color := $003E251A;
+  C.Font.Color := CinemaInk;
   for I := 0 to High(FData.Ages) do
   begin
     B := A + 2 * Pi * FData.Ages[I].Value / FData.FilmCount;
@@ -800,14 +802,14 @@ begin
     A := B;
     LineY := Px(10) + I * Px(25);
     C.FillRect(Rect(FRing.Width * 3 div 5, LineY, FRing.Width * 3 div 5 + Px(12), LineY + Px(12)));
-    C.Brush.Color := clWhite;
+    C.Brush.Color := CinemaSurface;
     C.TextOut(FRing.Width * 3 div 5 + Px(22), LineY - Px(2),
       Format('%s   %d   (%.1f%%)', [FData.Ages[I].Caption, FData.Ages[I].Value,
         100.0 * FData.Ages[I].Value / FData.FilmCount]));
   end;
   R := R * 3 div 5;
-  C.Pen.Color := clWhite;
-  C.Brush.Color := clWhite;
+  C.Pen.Color := CinemaSurface;
+  C.Brush.Color := CinemaSurface;
   C.Ellipse(X - R, Y - R, X + R, Y + R);
   C.Font.Size := 17;
   C.Font.Style := [fsBold];

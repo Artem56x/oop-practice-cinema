@@ -43,6 +43,13 @@ var
   Ico: TIcon;
   H: HICON;
 begin
+  Color := $001D1815;
+  lblTitle.Font.Color := clWhite;
+  lblSubtitle.Font.Color := $00CCE592;
+  lblAuthor.Font.Color := clWhite;
+  lblGroup.Font.Color := $00D3CEC9;
+  lblPlatform.Font.Color := $00D3CEC9;
+  lblVersion.Font.Color := $00CCE592;
   lblTitle.Caption := CinemaTitle;
   lblVersion.Caption := 'Версия ' + CinemaVersion;
   Ico := TIcon.Create;

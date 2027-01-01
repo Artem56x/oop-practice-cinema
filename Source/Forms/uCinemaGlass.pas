@@ -133,7 +133,7 @@ begin
   FPhotoFolder := Folder;
   Dir := ExtractFilePath(ParamStr(0));
   if not FileExists(Dir + 'WebView2Loader.dll') then
-    raise Exception.Create('Рядом с Practice.exe нет WebView2Loader.dll x64. Запустите подготовку Glass.');
+    raise Exception.Create('Рядом с Practice.exe нет WebView2Loader.dll x64. Запустите Setup-Glass.cmd.');
   HtmlFile := ExtractFileDir(ExtractFileDir(dmCinema.DefaultPath)) + '\UI\Cinema.html';
   if not FileExists(HtmlFile) then
     raise Exception.Create('Не найден файл ' + HtmlFile);
@@ -141,7 +141,7 @@ begin
   FSession := GUIDToString(Token);
   FHTML := TFile.ReadAllText(HtmlFile, TEncoding.UTF8);
   if (Pos('data-cinema="glass-4"', FHTML) = 0) or (Pos('@SESSION@', FHTML) = 0) then
-    raise Exception.Create('[G00] Замените UI\Cinema.html файлом из исправления Glass.');
+    raise Exception.Create('[G00] Замените UI\Cinema.html файлом из комплекта Cinema Studio.');
   FHTML := StringReplace(FHTML, '@SESSION@', FSession, [rfReplaceAll]);
   ScriptFile := ChangeFileExt(HtmlFile, '.js');
   if not FileExists(ScriptFile) then
@@ -453,7 +453,7 @@ begin
       if Cmd = 'wait' then
       begin
         if FReady then QueueFailure('[G05] Страница была закрыта.')
-        else FStage := '[G03-DOM] В документе нет разметки Glass 3';
+        else FStage := '[G03-DOM] В документе нет разметки Cinema Studio';
         Exit;
       end;
       if Cmd = 'init' then
@@ -630,7 +630,7 @@ begin
       begin
         if FFailure = '' then FFailure := FStage + '. ' + E.Message;
         FCommand('classic', 0);
-        MessageDlg('Cinema Glass. ' + FFailure, mtWarning, [mbOK], 0);
+        MessageDlg('Cinema Studio. ' + FFailure, mtWarning, [mbOK], 0);
       end;
     end;
   finally
@@ -1109,6 +1109,30 @@ begin
   Item.AddPair('trailerYouTubeID', Info.VideoID);
 end;
 
+// Большие изображения загружаются по запросу через тот же локальный сервер, что и MP4.
+procedure AddArtwork(Server: TTrailerServer; Item: TJSONObject; const Folder, Photo: string; ID: Integer);
+var
+  Base, Candidate, Ext: string;
+begin
+  if not Assigned(Server) then Exit;
+  Base := TPath.Combine(ExtractFileDir(ExcludeTrailingPathDelimiter(Folder)), 'Backdrops');
+  Base := TPath.Combine(Base, Format('film_%.3d', [ID]));
+  for Ext in TArray<string>.Create('.jpg', '.jpeg', '.webp', '.png') do
+  begin
+    Candidate := Base + Ext;
+    if FileExists(Candidate) then
+    begin
+      Item.AddPair('backdrop', Server.RegisterClip(Candidate));
+      Break;
+    end;
+  end;
+  if (Photo = '') or (Photo <> ExtractFileName(Photo)) or (Pos(':', Photo) > 0) then Exit;
+  Ext := LowerCase(ExtractFileExt(Photo));
+  if (Ext <> '.jpg') and (Ext <> '.jpeg') and (Ext <> '.png') then Exit;
+  Candidate := TPath.Combine(Folder, Photo);
+  if FileExists(Candidate) then Item.AddPair('posterFull', Server.RegisterClip(Candidate));
+end;
+
 procedure TGlassView.SendCatalog(SavedID: Integer; const GenreResult: string);
 var
   Rows: TDataSet;
@@ -1183,6 +1207,7 @@ begin
           Item.AddPair('hasPhoto', TJSONBool.Create(Trim(Rows.FieldByName('photo').AsString) <> ''));
           Item.AddPair('created', Rows.FieldByName('created_at').AsString);
           AddTrailerInfo(FClips, Item, Rows, TPath.Combine(ExtractFileDir(ExcludeTrailingPathDelimiter(FPhotoFolder)), 'Trailers'));
+          AddArtwork(FClips, Item, FPhotoFolder, Rows.FieldByName('photo').AsString, ID);
           Item.AddPair('poster', ShortPoster(Rows.FieldByName('photo').AsString));
           Rows.Next;
         end;
